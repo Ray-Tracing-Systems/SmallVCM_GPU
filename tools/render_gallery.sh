@@ -24,8 +24,10 @@ for a in el pt lt ppm bpm bpt vcm; do
   render algo_$a 1.0 -s 1 -a $a -i 64 -r 256x256
 done
 # scenes with triangle meshes
-for m in bunny dragon buddha; do
-  [ -f $SCENES/$m.obj ] && render mesh_${m}_vcm 1.0 -s 1 --obj $SCENES/$m.obj -a vcm -i 512
+# rotation around the vertical axis turns the models to face the camera
+for m in bunny:0 dragon:160 buddha:180; do
+  name=${m%:*}; rot=${m#*:}
+  [ -f $SCENES/$name.obj ] && render mesh_${name}_vcm 1.0 -s 1 --obj $SCENES/$name.obj --obj-rot $rot -a vcm -i 512
 done
 XML=$SCENES/Corridor_quad_lights_table/scenelib/statex_00001_hydra3.xml
 [ -f $XML ] && render corridor_vcm 1.0 --hydra $XML -a vcm -i 512

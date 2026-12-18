@@ -38,8 +38,10 @@ inline void AddMesh(Scene &oScene, const cmesh4::SimpleMesh &aMesh, const LiteMa
     }
 }
 
-// Cornell box of SmallVCM (lights and walls of aBoxMask) without spheres, with an OBJ model standing on the floor
-inline bool LoadObjIntoCornellBox(Scene &oScene, const Vec2i &aResolution, uint aBoxMask, const std::string &aObjPath)
+// Cornell box of SmallVCM (lights and walls of aBoxMask) without spheres, with an OBJ model standing on the floor,
+// rotated by aRotationDeg degrees around the vertical axis
+inline bool LoadObjIntoCornellBox(Scene &oScene, const Vec2i &aResolution, uint aBoxMask, const std::string &aObjPath,
+                                  float aRotationDeg = 0.f)
 {
     const uint spheres = Scene::kBothSmallSpheres | Scene::kBothLargeSpheres;
     oScene.LoadCornellBox(aResolution, aBoxMask & ~spheres);
@@ -67,6 +69,7 @@ inline bool LoadObjIntoCornellBox(Scene &oScene, const Vec2i &aResolution, uint 
     m.set_row(1, LiteMath::float4(0, 0, -scale, 0));
     m.set_row(2, LiteMath::float4(0, scale, 0, 0));
     m.set_row(3, LiteMath::float4(0, 0, 0, 1));
+    m = LiteMath::rotate4x4Z(aRotationDeg * LiteMath::DEG_TO_RAD) * m;
     const LiteMath::float4 c = (bmin + bmax) * 0.5f;
     const LiteMath::float4 center = m * LiteMath::float4(c.x, c.y, c.z, 1.f);
     const float bottom = (m * LiteMath::float4(c.x, bmin.y, c.z, 1.f)).z;

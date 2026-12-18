@@ -261,6 +261,7 @@ without `--gpu` it renders on CPU. Use `-DSMALLVCM_GPU_VARIANTS="mega_hw;mega_sw
 -r <W>x<H>        resolution (default 512x512)
 -o <file>         output, .bmp or .hdr
 --obj <file.obj>  replaces the spheres of the Cornell box scene (-s) with an OBJ model
+--obj-rot <deg>   rotates the OBJ model around the vertical axis (dragon 160, Buddha 180 face the camera)
 --hydra <xml>     loads a scene in Hydra XML format (meshes, rectangle area lights, sky, first camera)
 --gpu             renders on GPU (smallvcm_<variant> executables)
 ```
