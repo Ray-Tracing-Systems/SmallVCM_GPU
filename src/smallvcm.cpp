@@ -69,11 +69,12 @@ float render(
 #endif
 
     // One renderer, paths of an iteration are processed in parallel (on CPU with OpenMP)
-    AbstractRenderer *renderer = CreateRenderer(aConfig, aConfig.mBaseSeed);
+    std::shared_ptr<AbstractRenderer> renderer = CreateRenderer(aConfig, aConfig.mBaseSeed);
 
     renderer->mMaxPathLength = aConfig.mMaxPathLength;
     renderer->mMinPathLength = aConfig.mMinPathLength;
     renderer->Prepare();
+    renderer->CommitDeviceData(); // copies the scene and buffers to GPU, does nothing on CPU
 
     const double startT = WallTime();
     int iter = 0;
@@ -103,7 +104,8 @@ float render(
 
     renderer->GetFramebuffer(*aConfig.mFramebuffer);
 
-    delete renderer;
+    renderer = nullptr;
+    ReleaseGPU();
 
     return float(endT - startT);
 }

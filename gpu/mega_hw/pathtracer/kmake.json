@@ -1,0 +1,29 @@
+{
+    "mainClass": "PathTracer",
+    "baseClasses": [
+        "AbstractRenderer",
+        "Scene"
+    ],
+    "composClasses": {},
+    "options": {
+        "-shaderCC": "slang",
+        "-megakernel": 1,
+        "-shaderFolderPrefix": "gpu/mega_hw/pathtracer/",
+        "-bothrt": 1,
+        "end": ""
+    },
+    "source": [
+        "pathtracer.cpp"
+    ],
+    "includeProcess": [
+        "../../../src",
+        "../../../../kernel_slicer/apps/RayTracing"
+    ],
+    "includeIgnore": [
+        "../../../../kernel_slicer/apps/LiteMath"
+    ],
+    "defines": {
+        "KERNEL_SLICER": ""
+    },
+    "end": ""
+}

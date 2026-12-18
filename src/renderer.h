@@ -35,6 +35,10 @@
 
 using LiteMath::InterlockedAdd;
 
+// Flags of a path (as in HydraCore3): a terminated path is marked dead, kernels of the path loop skip it
+static constexpr uint RAY_FLAG_IS_DEAD = 0x80000000u;
+static inline bool IsDeadRay(uint aFlags) { return (aFlags & RAY_FLAG_IS_DEAD) != 0; }
+
 // The renderer is derived from the scene, so on GPU the scene data are members of the renderer.
 // RunIteration() is host code, it calls ...Block() functions, which are implemented with
 // kernels and are executed on GPU in the generated class.

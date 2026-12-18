@@ -115,7 +115,7 @@ public:
         const Material &mat = mMat;
         GetComponentProbabilities(mat, mProbabilities);
 
-        mIsDelta = (mProbabilities.diffProb == 0) && (mProbabilities.phongProb == 0);
+        mIsDelta = ((mProbabilities.diffProb == 0) && (mProbabilities.phongProb == 0)) ? 1 : 0;
 
         // now it becomes valid
         mMaterialID = aIsect.matID;
@@ -260,7 +260,7 @@ public:
 
 
     bool  IsValid() const           { return mMaterialID >= 0;             }
-    bool  IsDelta() const           { return mIsDelta;                     }
+    bool  IsDelta() const           { return mIsDelta != 0;                }
     float ContinuationProb() const  { return mContinuationProb;            }
     float CosThetaFix() const       { return mLocalDirFix.z;               }
     Vec3f WorldDirFix() const       { return mFrame.ToWorld(mLocalDirFix); }
@@ -573,7 +573,7 @@ private:
     uint  mFixIsLight;       //!< Tracing from light (1) or from camera (0)
     Frame mFrame;            //!< Local frame of reference
     Vec3f mLocalDirFix;      //!< Incoming (fixed) direction, in local
-    bool  mIsDelta;          //!< True when material is purely specular
+    uint  mIsDelta;          //!< 1 when material is purely specular (uint: same layout in C++ and GPU buffers)
     ComponentProbabilities mProbabilities; //!< Sampling probabilities
     float mContinuationProb; //!< Russian roulette probability
     float mReflectCoeff;     //!< Fresnel reflection coefficient (for glass)

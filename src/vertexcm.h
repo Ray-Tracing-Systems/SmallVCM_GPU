@@ -61,6 +61,7 @@
 
 class VertexCM : public AbstractRenderer
 {
+public: // nested types are used by the generated class (kernel_slicer)
     // The sole point of this structure is to make carrying around the ray baggage easier.
     struct SubPathState
     {
@@ -352,16 +353,17 @@ public:
         Rng          rng;
         Ray          ray;
         Isect        isect;
+        uint         rayFlags;
 
-        kernel_GenerateLightSample(tid, aIteration, &lightState, &rng);
+        kernel_GenerateLightSample(tid, aIteration, &lightState, &rng, &rayFlags);
 
         //////////////////////////////////////////////////////////////////////////
         // Trace light path
         for(uint depth = 0; depth < aMaxDepth; depth++)
         {
-            if(!kernel_TraceLightRay(tid, &lightState, &ray, &isect))
-                break;
-            if(!kernel_LightHit(tid, &ray, &isect, &lightState, &rng))
+            kernel_TraceLightRay(tid, &lightState, &ray, &isect, &rayFlags);
+            kernel_LightHit(tid, &ray, &isect, &lightState, &rng, &rayFlags);
+            if(IsDeadRay(rayFlags))
                 break;
         }
     }
@@ -386,16 +388,17 @@ public:
         Isect        isect;
         Vec2f        screenSample;
         Vec3f        color;
+        uint         rayFlags;
 
-        kernel_GenerateCameraSample(tid, aIteration, &cameraState, &rng, &screenSample, &color);
+        kernel_GenerateCameraSample(tid, aIteration, &cameraState, &rng, &screenSample, &color, &rayFlags);
 
         //////////////////////////////////////////////////////////////////////
         // Trace camera path
         for(uint depth = 0; depth < aMaxDepth; depth++)
         {
-            if(!kernel_TraceCameraRay(tid, &cameraState, &ray, &isect, &color))
-                break;
-            if(!kernel_CameraHit(tid, &ray, &isect, &cameraState, &rng, &color))
+            kernel_TraceCameraRay(tid, &cameraState, &ray, &isect, &color, &rayFlags);
+            kernel_CameraHit(tid, &ray, &isect, &cameraState, &rng, &color, &rayFlags);
+            if(IsDeadRay(rayFlags))
                 break;
         }
 
@@ -430,8 +433,9 @@ protected:
     // Kernels of light paths
     //////////////////////////////////////////////////////////////////////////
 
-    void kernel_GenerateLightSample(uint tid, uint aIteration, SubPathState* aLightState, Rng* aRng)
+    void kernel_GenerateLightSample(uint tid, uint aIteration, SubPathState* aLightState, Rng* aRng, uint* aFlags)
     {
+        *aFlags = 0;
         Rng rng = PathRng(tid, aIteration, 1);
         SubPathState lightState;
         GenerateLightSample(lightState, rng);
@@ -441,8 +445,10 @@ protected:
         *aRng        = rng;
     }
 
-    bool kernel_TraceLightRay(uint tid, const SubPathState* aLightState, Ray* aRay, Isect* aIsect)
+    void kernel_TraceLightRay(uint tid, const SubPathState* aLightState, Ray* aRay, Isect* aIsect, uint* aFlags)
     {
+        if(IsDeadRay(*aFlags))
+            return;
         const SubPathState lightState = *aLightState;
 
         // Offset ray origin instead of setting tmin due to numeric
@@ -453,16 +459,19 @@ protected:
         Isect isect(1e36f);
 
         if(!Intersect(ray, isect))
-            return false;
+        {
+            *aFlags |= RAY_FLAG_IS_DEAD;
+            return;
+        }
 
         *aRay   = ray;
         *aIsect = isect;
-        return true;
-
     }
 
-    bool kernel_LightHit(uint tid, const Ray* aRay, const Isect* aIsect, SubPathState* aLightState, Rng* aRng)
+    void kernel_LightHit(uint tid, const Ray* aRay, const Isect* aIsect, SubPathState* aLightState, Rng* aRng, uint* aFlags)
     {
+        if(IsDeadRay(*aFlags))
+            return;
         Isect        isect      = *aIsect;
         SubPathState lightState = *aLightState;
         Rng          rng        = *aRng;
@@ -471,7 +480,8 @@ protected:
 
         *aLightState = lightState;
         *aRng        = rng;
-        return next;
+        if(!next)
+            *aFlags |= RAY_FLAG_IS_DEAD;
     }
 
     // Processes a hit point of a light path (the body of the light path loop of the original code)
@@ -546,8 +556,9 @@ protected:
     //////////////////////////////////////////////////////////////////////////
 
     void kernel_GenerateCameraSample(uint tid, uint aIteration, SubPathState* aCameraState, Rng* aRng,
-                                     Vec2f* aScreenSample, Vec3f* aColor)
+                                     Vec2f* aScreenSample, Vec3f* aColor, uint* aFlags)
     {
+        *aFlags = 0;
         Rng rng = PathRng(tid, aIteration, 0);
         SubPathState cameraState;
         const Vec2f screenSample = GenerateCameraSample(int(tid), cameraState, rng);
@@ -558,8 +569,10 @@ protected:
         *aColor        = Vec3f(0.f);
     }
 
-    bool kernel_TraceCameraRay(uint tid, const SubPathState* aCameraState, Ray* aRay, Isect* aIsect, Vec3f* aColor)
+    void kernel_TraceCameraRay(uint tid, const SubPathState* aCameraState, Ray* aRay, Isect* aIsect, Vec3f* aColor, uint* aFlags)
     {
+        if(IsDeadRay(*aFlags))
+            return;
         const SubPathState cameraState = *aCameraState;
         Ray   ray;
         Isect isect;
@@ -570,7 +583,8 @@ protected:
         *aRay   = ray;
         *aIsect = isect;
         *aColor = color;
-        return hit;
+        if(!hit)
+            *aFlags |= RAY_FLAG_IS_DEAD;
     }
 
     // Traces the ray of a camera path, adds radiance from environment if it is missed
@@ -608,8 +622,10 @@ protected:
 
     }
 
-    bool kernel_CameraHit(uint tid, const Ray* aRay, const Isect* aIsect, SubPathState* aCameraState, Rng* aRng, Vec3f* aColor)
+    void kernel_CameraHit(uint tid, const Ray* aRay, const Isect* aIsect, SubPathState* aCameraState, Rng* aRng, Vec3f* aColor, uint* aFlags)
     {
+        if(IsDeadRay(*aFlags))
+            return;
         Isect        isect       = *aIsect;
         SubPathState cameraState = *aCameraState;
         Rng          rng         = *aRng;
@@ -620,7 +636,8 @@ protected:
         *aCameraState = cameraState;
         *aRng         = rng;
         *aColor       = color;
-        return next;
+        if(!next)
+            *aFlags |= RAY_FLAG_IS_DEAD;
     }
 
     // Processes a hit point of a camera path (the body of the camera path loop of the original code)
@@ -1351,7 +1368,7 @@ protected:
         return true;
     }
 
-private:
+protected:
 
     bool  mUseVM;             // Vertex merging (of some form) is used
     bool  mUseVC;             // Vertex connection (BPT) is used

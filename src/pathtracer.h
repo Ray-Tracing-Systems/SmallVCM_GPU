@@ -68,20 +68,22 @@ public:
         Isect     isect;
         Rng       rng;
         uint      hit;
+        uint      rayFlags;
 
-        kernel_GeneratePath(tid, aIteration, &state, &ray, &rng);
+        kernel_GeneratePath(tid, aIteration, &state, &ray, &rng, &rayFlags);
 
         for(uint depth = 0; depth < aMaxDepth; depth++)
         {
-            kernel_RayTrace(tid, &ray, &isect, &hit);
-            if(!kernel_NextBounce(tid, &hit, &isect, &state, &ray, &rng))
+            kernel_RayTrace(tid, &ray, &isect, &hit, &rayFlags);
+            kernel_NextBounce(tid, &hit, &isect, &state, &ray, &rng, &rayFlags);
+            if(IsDeadRay(rayFlags))
                 break;
         }
 
         kernel_AddColor(tid, &state);
     }
 
-protected:
+public: // nested types are used by the generated class (kernel_slicer)
 
     struct PathState
     {
@@ -90,11 +92,14 @@ protected:
         Vec3f color;
         uint  pathLength;
         float lastPdfW;
-        bool  lastSpecular;
+        uint  lastSpecular; // uint: same layout in C++ and GPU buffers
     };
 
-    void kernel_GeneratePath(uint tid, uint aIteration, PathState* aState, Ray* aRay, Rng* aRng)
+protected:
+
+    void kernel_GeneratePath(uint tid, uint aIteration, PathState* aState, Ray* aRay, Rng* aRng, uint* aFlags)
     {
+        *aFlags = 0;
         const int resX = int(mCamera.mResolution.x);
         const int pixID = int(tid);
         Rng rng = PathRng(tid, aIteration, 0);
@@ -111,7 +116,7 @@ protected:
         state.pathWeight   = Vec3f(1.f);
         state.color        = Vec3f(0.f);
         state.pathLength   = 1;
-        state.lastSpecular = true;
+        state.lastSpecular = 1;
         state.lastPdfW     = 1;
 
         *aState = state;
@@ -119,8 +124,10 @@ protected:
         *aRng   = rng;
     }
 
-    void kernel_RayTrace(uint tid, const Ray* aRay, Isect* aIsect, uint* aHit)
+    void kernel_RayTrace(uint tid, const Ray* aRay, Isect* aIsect, uint* aHit, const uint* aFlags)
     {
+        if(IsDeadRay(*aFlags))
+            return;
         const Ray ray = *aRay;
         Isect isect;
         isect.dist = 1e36f;
@@ -129,8 +136,10 @@ protected:
         *aIsect = isect;
     }
 
-    bool kernel_NextBounce(uint tid, const uint* aHit, const Isect* aIsect, PathState* aState, Ray* aRay, Rng* aRng)
+    void kernel_NextBounce(uint tid, const uint* aHit, const Isect* aIsect, PathState* aState, Ray* aRay, Rng* aRng, uint* aFlags)
     {
+        if(IsDeadRay(*aFlags))
+            return;
         PathState state = *aState;
         Ray       ray   = *aRay;
         Isect     isect = *aIsect;
@@ -142,7 +151,8 @@ protected:
         *aState = state;
         *aRay   = ray;
         *aRng   = rng;
-        return next;
+        if(!next)
+            *aFlags |= RAY_FLAG_IS_DEAD;
     }
 
     void kernel_AddColor(uint tid, const PathState* aState)
@@ -159,7 +169,7 @@ protected:
         Vec3f &pathWeight,
         Vec3f &color,
         uint  &pathLength,
-        bool  &lastSpecular,
+        uint  &lastSpecular,
         float &lastPdfW)
     {
         // We sample lights uniformly
@@ -283,7 +293,7 @@ protected:
             // Russian roulette
             const float contProb = bsdf.ContinuationProb();
 
-            lastSpecular = (sampledEvent & BSDF::kSpecular) != 0;
+            lastSpecular = ((sampledEvent & BSDF::kSpecular) != 0) ? 1 : 0;
             lastPdfW     = pdf * contProb;
 
             if(contProb < 1.f)

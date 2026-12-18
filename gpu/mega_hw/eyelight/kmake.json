@@ -1,0 +1,29 @@
+{
+    "mainClass": "EyeLight",
+    "baseClasses": [
+        "AbstractRenderer",
+        "Scene"
+    ],
+    "composClasses": {},
+    "options": {
+        "-shaderCC": "slang",
+        "-megakernel": 1,
+        "-shaderFolderPrefix": "gpu/mega_hw/eyelight/",
+        "-bothrt": 1,
+        "end": ""
+    },
+    "source": [
+        "eyelight.cpp"
+    ],
+    "includeProcess": [
+        "../../../src",
+        "../../../../kernel_slicer/apps/RayTracing"
+    ],
+    "includeIgnore": [
+        "../../../../kernel_slicer/apps/LiteMath"
+    ],
+    "defines": {
+        "KERNEL_SLICER": ""
+    },
+    "end": ""
+}
