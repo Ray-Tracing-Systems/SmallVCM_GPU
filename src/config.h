@@ -112,6 +112,8 @@ struct Config
     int         mGpuId;
     std::string mObjPath;    // OBJ model in the Cornell box instead of spheres
     float       mObjRotation; // rotation of the OBJ model around the vertical axis, degrees
+    float       mObjSize;     // largest extent of the OBJ model (the box is 2.56 wide)
+    bool        mObjGlass;    // glass material of the OBJ model instead of glossy white
     std::string mHydraPath;  // scene in Hydra XML format
 };
 
@@ -238,6 +240,10 @@ void PrintHelp(const char *argv[])
     printf("        Replaces the spheres of the Cornell box scene (-s) with an OBJ model\n");
     printf("    --obj-rot <degrees>\n");
     printf("        Rotates the OBJ model around the vertical axis (default 0)\n");
+    printf("    --obj-size <size>\n");
+    printf("        Largest extent of the OBJ model, the box is 2.56 wide (default 1.6)\n");
+    printf("    --obj-glass\n");
+    printf("        Glass material of the OBJ model (default glossy white)\n");
     printf("    --hydra <scene.xml>\n");
     printf("        Loads a scene in Hydra XML format (meshes, rectangle area lights, sky)\n");
     printf("    --gpu [--gpu_id <id>]\n");
@@ -272,6 +278,8 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
     oConfig.mGpuId         = 0;
     oConfig.mObjPath       = "";
     oConfig.mObjRotation   = 0.f;
+    oConfig.mObjSize       = 1.6f;
+    oConfig.mObjGlass      = false;
     oConfig.mHydraPath     = "";
     //oConfig.mFramebuffer   = NULL; // this is never set by any parameter
 
@@ -390,6 +398,18 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
                 return;
             }
         }
+        else if(arg == "--obj-size")
+        {
+            if(++i == argc || sscanf(argv[i], "%f", &oConfig.mObjSize) != 1 || oConfig.mObjSize <= 0.f)
+            {
+                printf("Missing or invalid <size> argument, please see help (-h)\n");
+                return;
+            }
+        }
+        else if(arg == "--obj-glass")
+        {
+            oConfig.mObjGlass = true;
+        }
         else if(arg == "-r") // resolution, <width>x<height>
         {
             if(++i == argc || sscanf(argv[i], "%dx%d", &oConfig.mResolution.x, &oConfig.mResolution.y) != 2 ||
@@ -443,7 +463,7 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         loaded = scene_loaders::LoadHydraScene(*scene, oConfig.mResolution, oConfig.mHydraPath);
     else if(oConfig.mObjPath != "")
         loaded = scene_loaders::LoadObjIntoCornellBox(*scene, oConfig.mResolution, g_SceneConfigs[sceneID], oConfig.mObjPath,
-                                                        oConfig.mObjRotation);
+                                                        oConfig.mObjRotation, oConfig.mObjSize, oConfig.mObjGlass);
     else
         scene->LoadCornellBox(oConfig.mResolution, g_SceneConfigs[sceneID]);
     if(!loaded)

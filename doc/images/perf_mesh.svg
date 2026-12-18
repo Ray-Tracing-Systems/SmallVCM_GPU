@@ -2,7 +2,7 @@
 <rect width="100%" height="100%" fill="#ffffff"/>
 <text x="56" y="24" font-size="16" font-weight="bold" fill="#191919">Speedup over CPU (32 threads), scenes with triangle meshes</text>
 <text x="56" y="44" font-size="12" fill="#666666">Radeon 8060S (integrated GPU) vs Ryzen AI MAX+ 395; 512x512; geometric mean over the scenes; higher is better</text>
-<text x="56" y="62" font-size="12" fill="#666666">Scenes: Stanford Bunny (144K triangles), Dragon (871K) and Buddha (1.09M) in the Cornell box; Corridor (Hydra XML, 40 area lights + sky)</text>
+<text x="56" y="62" font-size="12" fill="#666666">Scenes: Bunny (144K triangles), glass Dragon (871K), glass Buddha (1.09M) in the Cornell box; Corridor (40 area lights + sky)</text>
 <rect x="56" y="78" width="12" height="12" rx="2" fill="#257de0"/>
 <text x="73" y="88.5" font-size="12" fill="#191919">mega-hw</text>
 <rect x="156" y="78" width="12" height="12" rx="2" fill="#f47230"/>
@@ -21,46 +21,46 @@
 <text x="50" y="187.0" font-size="11" fill="#666666" text-anchor="end">15x</text>
 <line x1="56" x2="844" y1="112.0" y2="112.0" stroke="#e6e6e6" stroke-width="1"/>
 <text x="50" y="116.0" font-size="11" fill="#666666" text-anchor="end">20x</text>
-<path d="M65.0 396.0 V166.6 Q65.0 162.6 69.0 162.6 H82.6 Q86.6 162.6 86.6 166.6 V396.0 Z" fill="#257de0"><title>EL, mega-hw: 16.4x</title></path>
-<text x="75.8" y="158.6" font-size="11" fill="#191919" text-anchor="middle">16x</text>
-<path d="M88.6 396.0 V259.7 Q88.6 255.7 92.6 255.7 H106.3 Q110.3 255.7 110.3 259.7 V396.0 Z" fill="#f47230"><title>EL, mega-sw: 9.9x</title></path>
-<path d="M112.3 396.0 V185.0 Q112.3 181.0 116.3 181.0 H129.9 Q133.9 181.0 133.9 185.0 V396.0 Z" fill="#00b894"><title>EL, wave-hw: 15.1x</title></path>
-<path d="M135.9 396.0 V259.4 Q135.9 255.4 139.9 255.4 H153.6 Q157.6 255.4 157.6 259.4 V396.0 Z" fill="#f2a600"><title>EL, wave-sw: 9.9x</title></path>
+<path d="M65.0 396.0 V172.3 Q65.0 168.3 69.0 168.3 H82.6 Q86.6 168.3 86.6 172.3 V396.0 Z" fill="#257de0"><title>EL, mega-hw: 16.0x</title></path>
+<text x="75.8" y="164.3" font-size="11" fill="#191919" text-anchor="middle">16x</text>
+<path d="M88.6 396.0 V247.1 Q88.6 243.1 92.6 243.1 H106.3 Q110.3 243.1 110.3 247.1 V396.0 Z" fill="#f47230"><title>EL, mega-sw: 10.8x</title></path>
+<path d="M112.3 396.0 V174.4 Q112.3 170.4 116.3 170.4 H129.9 Q133.9 170.4 133.9 174.4 V396.0 Z" fill="#00b894"><title>EL, wave-hw: 15.9x</title></path>
+<path d="M135.9 396.0 V243.1 Q135.9 239.1 139.9 239.1 H153.6 Q157.6 239.1 157.6 243.1 V396.0 Z" fill="#f2a600"><title>EL, wave-sw: 11.0x</title></path>
 <text x="112.3" y="416" font-size="13" fill="#191919" text-anchor="middle">EL</text>
-<path d="M177.6 396.0 V163.9 Q177.6 159.9 181.6 159.9 H195.2 Q199.2 159.9 199.2 163.9 V396.0 Z" fill="#257de0"><title>PT, mega-hw: 16.6x</title></path>
-<text x="188.4" y="155.9" font-size="11" fill="#191919" text-anchor="middle">17x</text>
-<path d="M201.2 396.0 V302.3 Q201.2 298.3 205.2 298.3 H218.9 Q222.9 298.3 222.9 302.3 V396.0 Z" fill="#f47230"><title>PT, mega-sw: 6.9x</title></path>
-<path d="M224.9 396.0 V251.4 Q224.9 247.4 228.9 247.4 H242.5 Q246.5 247.4 246.5 251.4 V396.0 Z" fill="#00b894"><title>PT, wave-hw: 10.5x</title></path>
-<path d="M248.5 396.0 V310.0 Q248.5 306.0 252.5 306.0 H266.1 Q270.1 306.0 270.1 310.0 V396.0 Z" fill="#f2a600"><title>PT, wave-sw: 6.3x</title></path>
+<path d="M177.6 396.0 V175.0 Q177.6 171.0 181.6 171.0 H195.2 Q199.2 171.0 199.2 175.0 V396.0 Z" fill="#257de0"><title>PT, mega-hw: 15.8x</title></path>
+<text x="188.4" y="167.0" font-size="11" fill="#191919" text-anchor="middle">16x</text>
+<path d="M201.2 396.0 V302.4 Q201.2 298.4 205.2 298.4 H218.9 Q222.9 298.4 222.9 302.4 V396.0 Z" fill="#f47230"><title>PT, mega-sw: 6.9x</title></path>
+<path d="M224.9 396.0 V243.6 Q224.9 239.6 228.9 239.6 H242.5 Q246.5 239.6 246.5 243.6 V396.0 Z" fill="#00b894"><title>PT, wave-hw: 11.0x</title></path>
+<path d="M248.5 396.0 V300.5 Q248.5 296.5 252.5 296.5 H266.1 Q270.1 296.5 270.1 300.5 V396.0 Z" fill="#f2a600"><title>PT, wave-sw: 7.0x</title></path>
 <text x="224.9" y="416" font-size="13" fill="#191919" text-anchor="middle">PT</text>
-<path d="M290.1 396.0 V210.7 Q290.1 206.7 294.1 206.7 H307.8 Q311.8 206.7 311.8 210.7 V396.0 Z" fill="#257de0"><title>LT, mega-hw: 13.3x</title></path>
-<text x="301.0" y="202.7" font-size="11" fill="#191919" text-anchor="middle">13x</text>
-<path d="M313.8 396.0 V316.5 Q313.8 312.5 317.8 312.5 H331.4 Q335.4 312.5 335.4 316.5 V396.0 Z" fill="#f47230"><title>LT, mega-sw: 5.9x</title></path>
-<path d="M337.4 396.0 V300.3 Q337.4 296.3 341.4 296.3 H355.1 Q359.1 296.3 359.1 300.3 V396.0 Z" fill="#00b894"><title>LT, wave-hw: 7.0x</title></path>
-<path d="M361.1 396.0 V336.4 Q361.1 332.4 365.1 332.4 H378.7 Q382.7 332.4 382.7 336.4 V396.0 Z" fill="#f2a600"><title>LT, wave-sw: 4.5x</title></path>
+<path d="M290.1 396.0 V200.8 Q290.1 196.8 294.1 196.8 H307.8 Q311.8 196.8 311.8 200.8 V396.0 Z" fill="#257de0"><title>LT, mega-hw: 14.0x</title></path>
+<text x="301.0" y="192.8" font-size="11" fill="#191919" text-anchor="middle">14x</text>
+<path d="M313.8 396.0 V307.0 Q313.8 303.0 317.8 303.0 H331.4 Q335.4 303.0 335.4 307.0 V396.0 Z" fill="#f47230"><title>LT, mega-sw: 6.5x</title></path>
+<path d="M337.4 396.0 V279.4 Q337.4 275.4 341.4 275.4 H355.1 Q359.1 275.4 359.1 279.4 V396.0 Z" fill="#00b894"><title>LT, wave-hw: 8.5x</title></path>
+<path d="M361.1 396.0 V324.9 Q361.1 320.9 365.1 320.9 H378.7 Q382.7 320.9 382.7 324.9 V396.0 Z" fill="#f2a600"><title>LT, wave-sw: 5.3x</title></path>
 <text x="337.4" y="416" font-size="13" fill="#191919" text-anchor="middle">LT</text>
-<path d="M402.7 396.0 V286.3 Q402.7 282.3 406.7 282.3 H420.4 Q424.4 282.3 424.4 286.3 V396.0 Z" fill="#257de0"><title>PPM, mega-hw: 8.0x</title></path>
-<text x="413.5" y="278.3" font-size="11" fill="#191919" text-anchor="middle">8x</text>
-<path d="M426.4 396.0 V299.4 Q426.4 295.4 430.4 295.4 H444.0 Q448.0 295.4 448.0 299.4 V396.0 Z" fill="#f47230"><title>PPM, mega-sw: 7.1x</title></path>
-<path d="M450.0 396.0 V316.5 Q450.0 312.5 454.0 312.5 H467.6 Q471.6 312.5 471.6 316.5 V396.0 Z" fill="#00b894"><title>PPM, wave-hw: 5.9x</title></path>
-<path d="M473.6 396.0 V321.8 Q473.6 317.8 477.6 317.8 H491.3 Q495.3 317.8 495.3 321.8 V396.0 Z" fill="#f2a600"><title>PPM, wave-sw: 5.5x</title></path>
+<path d="M402.7 396.0 V286.7 Q402.7 282.7 406.7 282.7 H420.4 Q424.4 282.7 424.4 286.7 V396.0 Z" fill="#257de0"><title>PPM, mega-hw: 8.0x</title></path>
+<text x="413.5" y="278.7" font-size="11" fill="#191919" text-anchor="middle">8x</text>
+<path d="M426.4 396.0 V315.8 Q426.4 311.8 430.4 311.8 H444.0 Q448.0 311.8 448.0 315.8 V396.0 Z" fill="#f47230"><title>PPM, mega-sw: 5.9x</title></path>
+<path d="M450.0 396.0 V305.3 Q450.0 301.3 454.0 301.3 H467.6 Q471.6 301.3 471.6 305.3 V396.0 Z" fill="#00b894"><title>PPM, wave-hw: 6.7x</title></path>
+<path d="M473.6 396.0 V323.3 Q473.6 319.3 477.6 319.3 H491.3 Q495.3 319.3 495.3 323.3 V396.0 Z" fill="#f2a600"><title>PPM, wave-sw: 5.4x</title></path>
 <text x="450.0" y="416" font-size="13" fill="#191919" text-anchor="middle">PPM</text>
-<path d="M515.3 396.0 V338.6 Q515.3 334.6 519.3 334.6 H532.9 Q536.9 334.6 536.9 338.6 V396.0 Z" fill="#257de0"><title>BPM, mega-hw: 4.3x</title></path>
-<text x="526.1" y="330.6" font-size="11" fill="#191919" text-anchor="middle">4x</text>
-<path d="M538.9 396.0 V348.2 Q538.9 344.2 542.9 344.2 H556.6 Q560.6 344.2 560.6 348.2 V396.0 Z" fill="#f47230"><title>BPM, mega-sw: 3.6x</title></path>
-<path d="M562.6 396.0 V349.7 Q562.6 345.7 566.6 345.7 H580.2 Q584.2 345.7 584.2 349.7 V396.0 Z" fill="#00b894"><title>BPM, wave-hw: 3.5x</title></path>
-<path d="M586.2 396.0 V356.4 Q586.2 352.4 590.2 352.4 H603.9 Q607.9 352.4 607.9 356.4 V396.0 Z" fill="#f2a600"><title>BPM, wave-sw: 3.1x</title></path>
+<path d="M515.3 396.0 V334.2 Q515.3 330.2 519.3 330.2 H532.9 Q536.9 330.2 536.9 334.2 V396.0 Z" fill="#257de0"><title>BPM, mega-hw: 4.6x</title></path>
+<text x="526.1" y="326.2" font-size="11" fill="#191919" text-anchor="middle">5x</text>
+<path d="M538.9 396.0 V346.2 Q538.9 342.2 542.9 342.2 H556.6 Q560.6 342.2 560.6 346.2 V396.0 Z" fill="#f47230"><title>BPM, mega-sw: 3.8x</title></path>
+<path d="M562.6 396.0 V337.2 Q562.6 333.2 566.6 333.2 H580.2 Q584.2 333.2 584.2 337.2 V396.0 Z" fill="#00b894"><title>BPM, wave-hw: 4.4x</title></path>
+<path d="M586.2 396.0 V349.2 Q586.2 345.2 590.2 345.2 H603.9 Q607.9 345.2 607.9 349.2 V396.0 Z" fill="#f2a600"><title>BPM, wave-sw: 3.6x</title></path>
 <text x="562.6" y="416" font-size="13" fill="#191919" text-anchor="middle">BPM</text>
-<path d="M627.9 396.0 V257.2 Q627.9 253.2 631.9 253.2 H645.5 Q649.5 253.2 649.5 257.2 V396.0 Z" fill="#257de0"><title>BPT, mega-hw: 10.1x</title></path>
-<text x="638.7" y="249.2" font-size="11" fill="#191919" text-anchor="middle">10x</text>
-<path d="M651.5 396.0 V338.9 Q651.5 334.9 655.5 334.9 H669.1 Q673.1 334.9 673.1 338.9 V396.0 Z" fill="#f47230"><title>BPT, mega-sw: 4.3x</title></path>
-<path d="M675.1 396.0 V305.9 Q675.1 301.9 679.1 301.9 H692.8 Q696.8 301.9 696.8 305.9 V396.0 Z" fill="#00b894"><title>BPT, wave-hw: 6.6x</title></path>
-<path d="M698.8 396.0 V344.7 Q698.8 340.7 702.8 340.7 H716.4 Q720.4 340.7 720.4 344.7 V396.0 Z" fill="#f2a600"><title>BPT, wave-sw: 3.9x</title></path>
+<path d="M627.9 396.0 V250.7 Q627.9 246.7 631.9 246.7 H645.5 Q649.5 246.7 649.5 250.7 V396.0 Z" fill="#257de0"><title>BPT, mega-hw: 10.5x</title></path>
+<text x="638.7" y="242.7" font-size="11" fill="#191919" text-anchor="middle">11x</text>
+<path d="M651.5 396.0 V333.0 Q651.5 329.0 655.5 329.0 H669.1 Q673.1 329.0 673.1 333.0 V396.0 Z" fill="#f47230"><title>BPT, mega-sw: 4.7x</title></path>
+<path d="M675.1 396.0 V296.3 Q675.1 292.3 679.1 292.3 H692.8 Q696.8 292.3 696.8 296.3 V396.0 Z" fill="#00b894"><title>BPT, wave-hw: 7.3x</title></path>
+<path d="M698.8 396.0 V336.2 Q698.8 332.2 702.8 332.2 H716.4 Q720.4 332.2 720.4 336.2 V396.0 Z" fill="#f2a600"><title>BPT, wave-sw: 4.5x</title></path>
 <text x="675.1" y="416" font-size="13" fill="#191919" text-anchor="middle">BPT</text>
-<path d="M740.4 396.0 V334.4 Q740.4 330.4 744.4 330.4 H758.1 Q762.1 330.4 762.1 334.4 V396.0 Z" fill="#257de0"><title>VCM, mega-hw: 4.6x</title></path>
-<text x="751.2" y="326.4" font-size="11" fill="#191919" text-anchor="middle">5x</text>
-<path d="M764.1 396.0 V353.8 Q764.1 349.8 768.1 349.8 H781.7 Q785.7 349.8 785.7 353.8 V396.0 Z" fill="#f47230"><title>VCM, mega-sw: 3.3x</title></path>
-<path d="M787.7 396.0 V341.9 Q787.7 337.9 791.7 337.9 H805.4 Q809.4 337.9 809.4 341.9 V396.0 Z" fill="#00b894"><title>VCM, wave-hw: 4.1x</title></path>
-<path d="M811.4 396.0 V356.0 Q811.4 352.0 815.4 352.0 H829.0 Q833.0 352.0 833.0 356.0 V396.0 Z" fill="#f2a600"><title>VCM, wave-sw: 3.1x</title></path>
+<path d="M740.4 396.0 V328.3 Q740.4 324.3 744.4 324.3 H758.1 Q762.1 324.3 762.1 328.3 V396.0 Z" fill="#257de0"><title>VCM, mega-hw: 5.1x</title></path>
+<text x="751.2" y="320.3" font-size="11" fill="#191919" text-anchor="middle">5x</text>
+<path d="M764.1 396.0 V349.0 Q764.1 345.0 768.1 345.0 H781.7 Q785.7 345.0 785.7 349.0 V396.0 Z" fill="#f47230"><title>VCM, mega-sw: 3.6x</title></path>
+<path d="M787.7 396.0 V330.9 Q787.7 326.9 791.7 326.9 H805.4 Q809.4 326.9 809.4 330.9 V396.0 Z" fill="#00b894"><title>VCM, wave-hw: 4.9x</title></path>
+<path d="M811.4 396.0 V349.9 Q811.4 345.9 815.4 345.9 H829.0 Q833.0 345.9 833.0 349.9 V396.0 Z" fill="#f2a600"><title>VCM, wave-sw: 3.5x</title></path>
 <text x="787.7" y="416" font-size="13" fill="#191919" text-anchor="middle">VCM</text>
 </svg>

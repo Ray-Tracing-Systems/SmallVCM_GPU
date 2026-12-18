@@ -39,9 +39,10 @@ inline void AddMesh(Scene &oScene, const cmesh4::SimpleMesh &aMesh, const LiteMa
 }
 
 // Cornell box of SmallVCM (lights and walls of aBoxMask) without spheres, with an OBJ model standing on the floor,
-// rotated by aRotationDeg degrees around the vertical axis
+// rotated by aRotationDeg degrees around the vertical axis; aSize is the largest extent of the model (the box is 2.56
+// wide); the material is glossy white or, with aGlass, clear glass as the glass ball of SmallVCM
 inline bool LoadObjIntoCornellBox(Scene &oScene, const Vec2i &aResolution, uint aBoxMask, const std::string &aObjPath,
-                                  float aRotationDeg = 0.f)
+                                  float aRotationDeg = 0.f, float aSize = 1.6f, bool aGlass = false)
 {
     const uint spheres = Scene::kBothSmallSpheres | Scene::kBothLargeSpheres;
     oScene.LoadCornellBox(aResolution, aBoxMask & ~spheres);
@@ -61,7 +62,7 @@ inline bool LoadObjIntoCornellBox(Scene &oScene, const Vec2i &aResolution, uint 
         bmax = LiteMath::max(bmax, v);
     }
     const LiteMath::float4 size = bmax - bmin;
-    const float scale = 1.6f / std::max(size.x, std::max(size.y, size.z)); // the box is about 2.56 wide
+    const float scale = aSize / std::max(size.x, std::max(size.y, size.z));
     const float floorZ = -1.28002f;
 
     LiteMath::float4x4 m;                       // rotation and scale
@@ -75,11 +76,19 @@ inline bool LoadObjIntoCornellBox(Scene &oScene, const Vec2i &aResolution, uint 
     const float bottom = (m * LiteMath::float4(c.x, bmin.y, c.z, 1.f)).z;
     m.set_col(3, LiteMath::float4(-center.x, 0.024f - center.y, floorZ - bottom, 1.f));
 
-    // glossy white material of the model
+    // material of the model: glossy white or glass
     Material mat;
-    mat.mDiffuseReflectance = Vec3f(0.5f);
-    mat.mPhongReflectance   = Vec3f(0.3f);
-    mat.mPhongExponent      = 50.f;
+    if(aGlass)
+    {
+        mat.mMirrorReflectance = Vec3f(1.f);
+        mat.mIOR               = 1.6f;
+    }
+    else
+    {
+        mat.mDiffuseReflectance = Vec3f(0.5f);
+        mat.mPhongReflectance   = Vec3f(0.3f);
+        mat.mPhongExponent      = 50.f;
+    }
     const int matId = int(oScene.mMaterials.size());
     oScene.mMaterials.push_back(mat);
     oScene.mMaterial2Light.push_back(-1);

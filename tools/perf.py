@@ -2,10 +2,13 @@
 """Time per iteration of all algorithms on CPU and on GPU variants (median of several runs).
 
 Usage: tools/perf.py [--iters 64] [--runs 3] [--scenes 0,1,2,3,bunny,dragon,buddha,corridor] [--models DIR]
-                     [--algos el,pt,...] [--res 512x512] [--out perf.csv] [--tex table.tex] [--from-csv perf.csv]
+                     [--algos el,pt,...] [--res 512x512] [--out perf.csv] [--update] [--tex table.tex]
+                     [--from-csv perf.csv]
 CPU: build/smallvcm (OpenMP, all threads); GPU: build_gpu/smallvcm_<variant> --gpu.
 Scenes 0..3 are the Cornell boxes of SmallVCM (-s); bunny, dragon and buddha are OBJ models (DIR/<name>.obj) in the
-Cornell box of scene 1 instead of the sphere; corridor is DIR/Corridor_quad_lights_table/scenelib/statex_00001_hydra3.xml.
+Cornell box of scene 1 instead of the sphere (dragon and Buddha are glass, see OBJ_ARGS); corridor is
+DIR/Corridor_quad_lights_table/scenelib/statex_00001_hydra3.xml. With --update, the rows measured now replace the rows
+of the same scene and algorithm in the --out file, the other rows are kept.
 For stable results fix the clocks first: sudo tools/fix_clocks.sh
 """
 import argparse, csv, os, re, statistics, subprocess, tempfile
@@ -19,14 +22,19 @@ COLS  = [("CPU",     ["build/smallvcm"]),
          ("wave-sw", ["build_gpu/smallvcm_wave_sw", "--gpu"])]
 # names of scenes in the paper
 NAMES = {"0": "Box, sun", "1": "Box, mirror ball", "2": "Box, point", "3": "Box, env.",
-         "bunny": "Bunny (144K)", "dragon": "Dragon (871K)", "buddha": "Buddha (1.09M)", "corridor": "Corridor (40 lights)"}
+         "bunny": "Bunny (144K)", "dragon": "Dragon, glass (871K)", "buddha": "Buddha, glass (1.09M)", "corridor": "Corridor (40 lights)"}
+
+# placement and material of OBJ models (the same as in tools/render_gallery.sh)
+OBJ_ARGS = {"bunny":  [],
+            "dragon": ["--obj-rot", "90",  "--obj-size", "2.2", "--obj-glass"],
+            "buddha": ["--obj-rot", "180", "--obj-size", "2.2", "--obj-glass"]}
 
 def scene_args(scene, models):
   if scene.isdigit():
     return ["-s", scene]
   if scene == "corridor":
     return ["--hydra", os.path.join(models, "Corridor_quad_lights_table/scenelib/statex_00001_hydra3.xml")]
-  return ["-s", "1", "--obj", os.path.join(models, scene + ".obj")]
+  return ["-s", "1", "--obj", os.path.join(models, scene + ".obj")] + OBJ_ARGS.get(scene, [])
 
 def run(cmd):
   out = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=True).stdout
@@ -53,7 +61,8 @@ def tex(rows, path, iters, runs, res):
     else:
       cap = (r"\caption{\label{tab:smallvcm-perf-mesh} Time of one iteration of SmallVCM for scenes with triangle meshes, ms "
              r"(the same settings as in table~\ref{tab:smallvcm-perf}). Bunny, Dragon and Buddha -- models (number of triangles) "
-             r"in the Cornell box with area light instead of the mirror ball; Corridor -- a scene in Hydra XML format with 40 "
+             r"in the Cornell box with area light instead of the mirror ball; the bunny is glossy, the dragon and the Buddha are "
+             r"glass and as large as the box allows; Corridor -- a scene in Hydra XML format with 40 "
              r"rectangle area lights (80 triangle lights) and sky light. Best result in row is marked with bold text.}")
     L += [r"\begin{table}[h]", r"\centering", cap, r"\setlength{\tabcolsep}{2.5pt}", r"\begin{tabular}{|l|l|r|r|r|r|r|r|}",
           r"\hline", r"scene & alg. & " + " & ".join(names) + r" & speedup \\", r"\hline"]
@@ -78,6 +87,7 @@ def main():
   ap.add_argument("--algos",  default=",".join(ALGOS))
   ap.add_argument("--res",    default="512x512")
   ap.add_argument("--out",    default="perf.csv")
+  ap.add_argument("--update", action="store_true", help="keep the other rows of the --out file")
   ap.add_argument("--tex",    help="write a LaTeX table to this file")
   ap.add_argument("--from-csv", help="do not measure, read the results from this file")
   a = ap.parse_args()
@@ -89,13 +99,20 @@ def main():
     return
   img = os.path.join(tempfile.mkdtemp(), "perf.hdr")
   rows = []
+  if a.update and os.path.exists(a.out):
+    with open(a.out) as f:
+      rows = [[r[0], r[1]] + [float(x) for x in r[2:]] for r in list(csv.reader(f))[1:]]
   for s in a.scenes.split(","):
     for alg in a.algos.split(","):
       row = [s, alg]
       for name, cmd in COLS:
         args = [os.path.join(ROOT, cmd[0])] + cmd[1:] + scene_args(s, a.models) + ["-a", alg, "-i", str(a.iters), "-r", a.res, "-o", img]
         row.append(statistics.median([run(args) for _ in range(a.runs)]))
-      rows.append(row)
+      idx = [i for i, r in enumerate(rows) if r[:2] == row[:2]]
+      if idx:
+        rows[idx[0]] = row
+      else:
+        rows.append(row)
       print("%-8s %-4s " % (s, alg) + "  ".join("%s %8.3f ms" % (c[0], t) for c, t in zip(COLS, row[2:])), flush=True)
       with open(a.out, "w") as f:  # rewritten after every row: partial results survive an interrupted run
         f.write("scene,algorithm," + ",".join(c[0] for c in COLS) + "\n")
