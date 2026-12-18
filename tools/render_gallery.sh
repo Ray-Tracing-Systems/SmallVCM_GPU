@@ -24,8 +24,8 @@ for a in el pt lt ppm bpm bpt vcm; do
   render algo_$a 1.0 -s 1 -a $a -i 64 -r 256x256
 done
 # scenes with triangle meshes
-# rotation around the vertical axis turns the models to face the camera
-for m in bunny:0 dragon:160 buddha:180; do
+# rotation around the vertical axis: dragon in profile, Buddha facing the camera
+for m in bunny:0 dragon:90 buddha:180; do
   name=${m%:*}; rot=${m#*:}
   [ -f $SCENES/$name.obj ] && render mesh_${name}_vcm 1.0 -s 1 --obj $SCENES/$name.obj --obj-rot $rot -a vcm -i 512
 done
