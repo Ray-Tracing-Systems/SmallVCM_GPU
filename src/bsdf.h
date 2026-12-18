@@ -22,16 +22,16 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __BSDF_HXX__
-#define __BSDF_HXX__
+#ifndef __BSDF_H__
+#define __BSDF_H__
 
 #include <vector>
 #include <cmath>
-#include "math.hxx"
-#include "frame.hxx"
-#include "ray.hxx"
-#include "scene.hxx"
-#include "utils.hxx"
+#include "math.h"
+#include "frame.h"
+#include "ray.h"
+#include "scene.h"
+#include "utils.h"
 
 //////////////////////////////////////////////////////////////////////////
 // BSDF, most magic happens here
@@ -575,4 +575,4 @@ private:
     float mReflectCoeff;     //!< Fresnel reflection coefficient (for glass)
 };
 
-#endif //__BSDF_HXX__
+#endif //__BSDF_H__

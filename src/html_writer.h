@@ -22,12 +22,8 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __HTML_WRITER_HXX__
-#define __HTML_WRITER_HXX__
-
-// silence vsnprintf secure warning in MSVS
-#pragma warning(push)
-#pragma warning(disable : 4996)
+#ifndef __HTML_WRITER_H__
+#define __HTML_WRITER_H__
 
 #include <vector>
 #include <cmath>
@@ -391,6 +387,4 @@ public:
     std::ofstream mHtml;
 };
 
-#pragma warning(pop)
-
-#endif //__HTML_WRITER_HXX__
+#endif //__HTML_WRITER_H__

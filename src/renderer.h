@@ -22,13 +22,13 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __RENDERER_HXX__
-#define __RENDERER_HXX__
+#ifndef __RENDERER_H__
+#define __RENDERER_H__
 
 #include <vector>
 #include <cmath>
-#include "scene.hxx"
-#include "framebuffer.hxx"
+#include "scene.h"
+#include "framebuffer.h"
 
 class AbstractRenderer
 {
@@ -69,4 +69,4 @@ protected:
     const Scene& mScene;
 };
 
-#endif //__RENDERER_HXX__
+#endif //__RENDERER_H__

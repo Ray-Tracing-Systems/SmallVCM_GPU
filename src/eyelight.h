@@ -22,16 +22,16 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __EYELIGHT_HXX__
-#define __EYELIGHT_HXX__
+#ifndef __EYELIGHT_H__
+#define __EYELIGHT_H__
 
 #include <vector>
 #include <cmath>
 #ifndef NO_OMP
 #include <omp.h>
 #endif
-#include "renderer.hxx"
-#include "rng.hxx"
+#include "renderer.h"
+#include "rng.h"
 
 class EyeLight : public AbstractRenderer
 {
@@ -80,4 +80,4 @@ public:
     Rng              mRng;
 };
 
-#endif //__EYELIGHT_HXX__
+#endif //__EYELIGHT_H__

@@ -22,14 +22,14 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __PATHTRACER_HXX__
-#define __PATHTRACER_HXX__
+#ifndef __PATHTRACER_H__
+#define __PATHTRACER_H__
 
 #include <vector>
 #include <cmath>
-#include "renderer.hxx"
-#include "bsdf.hxx"
-#include "rng.hxx"
+#include "renderer.h"
+#include "bsdf.h"
+#include "rng.h"
 
 class PathTracer : public AbstractRenderer
 {
@@ -235,4 +235,4 @@ private:
     Rng mRng;
 };
 
-#endif //__PATHTRACER_HXX__
+#endif //__PATHTRACER_H__

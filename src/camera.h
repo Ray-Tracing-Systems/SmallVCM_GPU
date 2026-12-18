@@ -22,13 +22,13 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __CAMERA_HXX__
-#define __CAMERA_HXX__
+#ifndef __CAMERA_H__
+#define __CAMERA_H__
 
 #include <vector>
 #include <cmath>
-#include "math.hxx"
-#include "ray.hxx"
+#include "math.h"
+#include "ray.h"
 
 class Camera
 {
@@ -126,4 +126,4 @@ public:
     float mImagePlaneDist;
 };
 
-#endif //__CAMERA_HXX__
+#endif //__CAMERA_H__

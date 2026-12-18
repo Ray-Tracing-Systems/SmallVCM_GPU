@@ -22,12 +22,12 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __HASHGRID_HXX__
-#define __HASHGRID_HXX__
+#ifndef __HASHGRID_H__
+#define __HASHGRID_H__
 
 #include <vector>
 #include <cmath>
-#include "math.hxx"
+#include "math.h"
 
 class HashGrid
 {
@@ -213,4 +213,4 @@ private:
     float mInvCellSize;
 };
 
-#endif //__HASHGRID_HXX__
+#endif //__HASHGRID_H__

@@ -22,24 +22,24 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __CONFIG_HXX__
-#define __CONFIG_HXX__
+#ifndef __CONFIG_H__
+#define __CONFIG_H__
 
 #include <vector>
 #include <cmath>
 #include <time.h>
 #include <cstdlib>
-#include "math.hxx"
-#include "ray.hxx"
-#include "geometry.hxx"
-#include "camera.hxx"
-#include "framebuffer.hxx"
-#include "scene.hxx"
-#include "eyelight.hxx"
-#include "pathtracer.hxx"
-#include "bsdf.hxx"
-#include "vertexcm.hxx"
-#include "html_writer.hxx"
+#include "math.h"
+#include "ray.h"
+#include "geometry.h"
+#include "camera.h"
+#include "framebuffer.h"
+#include "scene.h"
+#include "eyelight.h"
+#include "pathtracer.h"
+#include "bsdf.h"
+#include "vertexcm.h"
+#include "html_writer.h"
 
 #ifndef NO_OMP
 #include <omp.h>
@@ -183,12 +183,11 @@ inline int SizeOfArray( const T(&)[ N ] )
 void PrintRngWarning()
 {
 #if defined(LEGACY_RNG)
-    printf("The code was not compiled for C++11.\n");
+    printf("The code was compiled with LEGACY_RNG.\n");
     printf("It will be using Tiny Encryption Algorithm-based"
         "random number generator.\n");
     printf("This is worse than the Mersenne Twister from C++11.\n");
-    printf("Consider setting up for C++11.\n");
-    printf("Visual Studio 2010, and g++ 4.6.3 and later work.\n\n");
+    printf("Undefine LEGACY_RNG to use it.\n\n");
 #endif
 }
 
@@ -387,4 +386,4 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         oConfig.mOutputName += ".bmp";
 }
 
-#endif  //__CONFIG_HXX__
+#endif  //__CONFIG_H__

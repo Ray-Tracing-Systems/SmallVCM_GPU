@@ -22,14 +22,14 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __FRAMEBUFFER_HXX__
-#define __FRAMEBUFFER_HXX__
+#ifndef __FRAMEBUFFER_H__
+#define __FRAMEBUFFER_H__
 
 #include <vector>
 #include <cmath>
 #include <fstream>
 #include <string.h>
-#include "utils.hxx"
+#include "utils.h"
 
 class Framebuffer
 {
@@ -258,4 +258,4 @@ private:
     int                mResY;
 };
 
-#endif //__FRAMEBUFFER_HXX__
+#endif //__FRAMEBUFFER_H__

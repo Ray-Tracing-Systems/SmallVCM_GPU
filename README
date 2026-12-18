@@ -35,19 +35,21 @@ With that out of the way, let's go over the usual stuff.
 1) INSTALLATION and COMPILATION
 ================================================================================
 
-Synopsis: Compile smallvcm.cxx with OpenMP. If you don't have C++11 support,
-define LEGACY_RNG (automatic for VS2008, found in rng.hxx).
+Synopsis (Linux, g++ or clang++ with C++17 and OpenMP):
 
-The whole program consists of one C++ source file and a multiple header files.
-It was developed in VS2010, however we did some limited testing on Linux, and
-the provided Makefile works for g++ 4.4 and 4.6.3 at least.
+    cmake -B build -DCMAKE_BUILD_TYPE=Release
+    cmake --build build -j
+    ./build/smallvcm --help
 
-The major hurdle can come from the fact that the C++11 <random> library is used,
-but an alternative random number generator is also provided (`make old_rng` on
-Linux). The code expects OpenMP is available, but getting rid of that is very
-straightforward (simply comment out the few #pragma omp directives in the code).
+CMake options: USE_OPENMP (default ON; OFF builds a single-threaded version),
+LEGACY_RNG (default OFF; ON uses the Tiny Encryption Algorithm based random
+number generator instead of std::mt19937_64).
 
-Other than that, there are no dependencies, so simply compile smallvcm.cxx.
+The program consists of one C++ source file (src/smallvcm.cpp) and multiple
+header files and has no other dependencies.
+
+tools/render_refs.sh and tools/compare.py render reference images of all scenes
+and compare renders (RMSE, relative MSE) with them.
 
 ================================================================================
 2) OPERATION
@@ -102,7 +104,7 @@ The program can run in two modes:
    the (optional) number of iterations and/or maximum runtime for each
    scene-algorithm configuration, ignoring the other options.
 
-All default settings are set in the ParseCommandline function in config.hxx.
+All default settings are set in the ParseCommandline function in config.h.
 Some settings have no command line switch, but can be changed in the code:
 
   mNumThreads     Number of rendering threads (default 0, means 1 thread/core)
@@ -197,17 +199,17 @@ Infrastructural features:
 	
 Rendering features:
   * A simple renderer with eye light (dot normal) shading for fast previews.
-    Red color denotes backface orientation. Implementation is in eyelight.hxx.
+    Red color denotes backface orientation. Implementation is in eyelight.h.
   * Traditional path tracing with next even estimation (area and env. map).
-    Kept as a separate implementation is in pathtracer.hxx.
+    Kept as a separate implementation is in pathtracer.h.
   * Light tracing (lt), progressive photon mapping (ppm), bidirectional photon
     mapping (bpm), bidirectional path tracing (bpt), and our vertex connection
     and merging (vcm). All these are  implemented in the VertexCM renderer, with
 	code path switches for the different algorithms.
 
 Limitations:
-  * No acceleration structure for ray intersection (can be added to scene.hxx).
-  * Scenes are hard-coded (see LoadCornellBox in scene.hxx).
+  * No acceleration structure for ray intersection (can be added to scene.h).
+  * Scenes are hard-coded (see LoadCornellBox in scene.h).
   * The ppm algorithm does not handle diffuse+specular materials correctly.
     This limitation can be lifted by adding a parameter to the BSDF::Sample
 	method that would specify the types of scattering events to be sampled.

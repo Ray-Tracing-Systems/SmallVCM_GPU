@@ -22,16 +22,16 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __VERTEXCM_HXX__
-#define __VERTEXCM_HXX__
+#ifndef __VERTEXCM_H__
+#define __VERTEXCM_H__
 
 #include <vector>
 #include <cmath>
 #include <cassert>
-#include "renderer.hxx"
-#include "bsdf.hxx"
-#include "rng.hxx"
-#include "hashgrid.hxx"
+#include "renderer.h"
+#include "bsdf.h"
+#include "rng.h"
+#include "hashgrid.h"
 
 ////////////////////////////////////////////////////////////////////////////////
 // A NOTE ON PATH MIS WEIGHT EVALUATION
@@ -1030,4 +1030,4 @@ private:
     Rng              mRng;
 };
 
-#endif //__VERTEXCM_HXX__
+#endif //__VERTEXCM_H__

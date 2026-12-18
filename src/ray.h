@@ -22,60 +22,46 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __FRAME_HXX__
-#define __FRAME_HXX__
+#ifndef __RAY_H__
+#define __RAY_H__
 
 #include <vector>
 #include <cmath>
-#include "math.hxx"
+#include "math.h"
 
-class Frame
+//////////////////////////////////////////////////////////////////////////
+// Ray casting
+struct Ray
 {
-public:
-
-    Frame()
-    {
-        mX = Vec3f(1,0,0);
-        mY = Vec3f(0,1,0);
-        mZ = Vec3f(0,0,1);
-    };
-
-    Frame(
-        const Vec3f& x,
-        const Vec3f& y,
-        const Vec3f& z
-    ) :
-        mX(x),
-        mY(y),
-        mZ(z)
+    Ray()
     {}
 
-    void SetFromZ(const Vec3f& z)
-    {
-        Vec3f tmpZ = mZ = Normalize(z);
-        Vec3f tmpX = (std::abs(tmpZ.x) > 0.99f) ? Vec3f(0,1,0) : Vec3f(1,0,0);
-        mY = Normalize( Cross(tmpZ, tmpX) );
-        mX = Cross(mY, tmpZ);
-    }
+    Ray(const Vec3f& aOrg,
+        const Vec3f& aDir,
+        float aTMin
+    ) :
+        org(aOrg),
+        dir(aDir),
+        tmin(aTMin)
+    {}
 
-    Vec3f ToWorld(const Vec3f& a) const
-    {
-        return mX * a.x + mY * a.y + mZ * a.z;
-    }
-
-    Vec3f ToLocal(const Vec3f& a) const
-    {
-        return Vec3f(Dot(a, mX), Dot(a, mY), Dot(a, mZ));
-    }
-
-    const Vec3f& Binormal() const { return mX; }
-    const Vec3f& Tangent () const { return mY; }
-    const Vec3f& Normal  () const { return mZ; }
-
-public:
-
-    Vec3f mX, mY, mZ;
+    Vec3f org;  //!< Ray origin
+    Vec3f dir;  //!< Ray direction
+    float tmin; //!< Minimal distance to intersection
 };
 
+struct Isect
+{
+    Isect()
+    {}
 
-#endif //__FRAME_HXX__
+    Isect(float aMaxDist):dist(aMaxDist)
+    {}
+
+    float dist;    //!< Distance to closest intersection (serves as ray.tmax)
+    int   matID;   //!< ID of intersected material
+    int   lightID; //!< ID of intersected light (if < 0, then none)
+    Vec3f normal;  //!< Normal at the intersection
+};
+
+#endif //__RAY_H__

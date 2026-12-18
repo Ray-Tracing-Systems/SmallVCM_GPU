@@ -22,13 +22,13 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __GEOMETRY_HXX__
-#define __GEOMETRY_HXX__
+#ifndef __GEOMETRY_H__
+#define __GEOMETRY_H__
 
 #include <vector>
 #include <cmath>
-#include "math.hxx"
-#include "ray.hxx"
+#include "math.h"
+#include "ray.h"
 
 //////////////////////////////////////////////////////////////////////////
 // Geometry
@@ -265,4 +265,4 @@ public:
     int   matID;
 };
 
-#endif //__GEOMETRY_HXX__
+#endif //__GEOMETRY_H__

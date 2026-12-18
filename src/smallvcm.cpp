@@ -26,25 +26,35 @@
 #include <cmath>
 #include <time.h>
 #include <cstdlib>
-#include "math.hxx"
-#include "ray.hxx"
-#include "geometry.hxx"
-#include "camera.hxx"
-#include "framebuffer.hxx"
-#include "scene.hxx"
-#include "eyelight.hxx"
-#include "pathtracer.hxx"
-#include "bsdf.hxx"
-#include "vertexcm.hxx"
-#include "html_writer.hxx"
-#include "config.hxx"
+#include "math.h"
+#include "ray.h"
+#include "geometry.h"
+#include "camera.h"
+#include "framebuffer.h"
+#include "scene.h"
+#include "eyelight.h"
+#include "pathtracer.h"
+#include "bsdf.h"
+#include "vertexcm.h"
+#include "html_writer.h"
+#include "config.h"
 
 #ifndef NO_OMP
 #include <omp.h>
 #endif
 #include <string>
+#include <chrono>
 #include <set>
 #include <sstream>
+
+//////////////////////////////////////////////////////////////////////////
+// Wall clock time in seconds (clock() measures CPU time of all threads on Linux)
+
+static double WallTime()
+{
+    using namespace std::chrono;
+    return duration<double>(steady_clock::now().time_since_epoch()).count();
+}
 
 //////////////////////////////////////////////////////////////////////////
 // The main rendering function, renders what is in aConfig
@@ -71,7 +81,7 @@ float render(
         renderers[i]->mMinPathLength = aConfig.mMinPathLength;
     }
 
-    clock_t startT = clock();
+    const double startT = WallTime();
     int iter = 0;
 
     // Rendering loop, when we have any time limit, use time-based loop,
@@ -80,7 +90,7 @@ float render(
     {
         // Time based loop
 #pragma omp parallel
-        while(clock() < startT + aConfig.mMaxTime*CLOCKS_PER_SEC)
+        while(WallTime() < startT + aConfig.mMaxTime)
         {
 #ifndef NO_OMP
             int threadId = omp_get_thread_num();
@@ -108,7 +118,7 @@ float render(
         }
     }
 
-    clock_t endT = clock();
+    const double endT = WallTime();
 
     if(oUsedIterations)
         *oUsedIterations = iter+1;
@@ -147,7 +157,7 @@ float render(
 
     delete [] renderers;
 
-    return float(endT - startT) / CLOCKS_PER_SEC;
+    return float(endT - startT);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -206,7 +216,7 @@ void FullReport(const Config &aConfig)
     std::string splitFiles[4];
     int         borderColors[4];
 
-    clock_t startTime = clock();
+    const double startTime = WallTime();
 
     for(int sceneID=0; sceneID<SizeOfArray(g_SceneConfigs); sceneID++)
     {
@@ -258,8 +268,8 @@ void FullReport(const Config &aConfig)
 
     html_writer.Close();
 
-    clock_t endTime = clock();
-    printf("Whole run took %.2f s\n", float(endTime - startTime) / CLOCKS_PER_SEC);
+    const double endTime = WallTime();
+    printf("Whole run took %.2f s\n", float(endTime - startTime));
 }
 
 //////////////////////////////////////////////////////////////////////////

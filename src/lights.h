@@ -22,12 +22,12 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __LIGHTS_HXX__
-#define __LIGHTS_HXX__
+#ifndef __LIGHTS_H__
+#define __LIGHTS_H__
 
 #include <vector>
 #include <cmath>
-#include "math.hxx"
+#include "math.h"
 
 struct SceneSphere
 {
@@ -512,4 +512,4 @@ public:
     Vec3f mBackgroundColor;
     float mScale;
 };
-#endif //__LIGHTS_HXX__
+#endif //__LIGHTS_H__

@@ -22,46 +22,47 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __RAY_HXX__
-#define __RAY_HXX__
+#ifndef __MATERIALS_H__
+#define __MATERIALS_H__
 
 #include <vector>
 #include <cmath>
-#include "math.hxx"
+#include "math.h"
+#include "frame.h"
+#include "ray.h"
+#include "scene.h"
+#include "utils.h"
 
-//////////////////////////////////////////////////////////////////////////
-// Ray casting
-struct Ray
+class Material
 {
-    Ray()
-    {}
+public:
+    Material()
+    {
+        Reset();
+    }
 
-    Ray(const Vec3f& aOrg,
-        const Vec3f& aDir,
-        float aTMin
-    ) :
-        org(aOrg),
-        dir(aDir),
-        tmin(aTMin)
-    {}
+    void Reset()
+    {
+        mDiffuseReflectance = Vec3f(0);
+        mPhongReflectance   = Vec3f(0);
+        mPhongExponent      = 1.f;
+        mMirrorReflectance  = Vec3f(0);
+        mIOR = -1.f;
+    }
 
-    Vec3f org;  //!< Ray origin
-    Vec3f dir;  //!< Ray direction
-    float tmin; //!< Minimal distance to intersection
+    // diffuse is simply added to the others
+    Vec3f mDiffuseReflectance;
+    // Phong is simply added to the others
+    Vec3f mPhongReflectance;
+    float mPhongExponent;
+
+    // mirror can be either simply added, or mixed using Fresnel term
+    // this is governed by mIOR, if it is >= 0, fresnel is used, otherwise
+    // it is not
+    Vec3f mMirrorReflectance;
+
+    // When mIOR >= 0, we also transmit (just clear glass)
+    float mIOR;
 };
 
-struct Isect
-{
-    Isect()
-    {}
-
-    Isect(float aMaxDist):dist(aMaxDist)
-    {}
-
-    float dist;    //!< Distance to closest intersection (serves as ray.tmax)
-    int   matID;   //!< ID of intersected material
-    int   lightID; //!< ID of intersected light (if < 0, then none)
-    Vec3f normal;  //!< Normal at the intersection
-};
-
-#endif //__RAY_HXX__
+#endif //__MATERIALS_H__

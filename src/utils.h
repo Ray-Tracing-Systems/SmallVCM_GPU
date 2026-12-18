@@ -22,12 +22,12 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __UTILS_HXX__
-#define __UTILS_HXX__
+#ifndef __UTILS_H__
+#define __UTILS_H__
 
 #include <vector>
 #include <cmath>
-#include "math.hxx"
+#include "math.h"
 
 #define EPS_COSINE 1e-6f
 #define EPS_RAY    1e-3f
@@ -258,4 +258,4 @@ float PdfAtoW(
     return aPdfA * Sqr(aDist) / std::abs(aCosThere);
 }
 
-#endif //__UTILS_HXX__
+#endif //__UTILS_H__

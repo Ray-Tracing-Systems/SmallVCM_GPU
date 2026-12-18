@@ -22,8 +22,8 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __MATH_HXX__
-#define __MATH_HXX__
+#ifndef __MATH_H__
+#define __MATH_H__
 
 #include <cmath>
 // for portability issues
@@ -419,4 +419,4 @@ Mat4f Invert(const Mat4f& aMatrix)
     return res;
 }
 
-#endif //__MATH_HXX__
+#endif //__MATH_H__

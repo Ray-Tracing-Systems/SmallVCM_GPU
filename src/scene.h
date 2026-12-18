@@ -22,17 +22,17 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __SCENE_HXX__
-#define __SCENE_HXX__
+#ifndef __SCENE_H__
+#define __SCENE_H__
 
 #include <vector>
 #include <map>
 #include <cmath>
-#include "math.hxx"
-#include "geometry.hxx"
-#include "camera.hxx"
-#include "materials.hxx"
-#include "lights.hxx"
+#include "math.h"
+#include "geometry.h"
+#include "camera.h"
+#include "materials.h"
+#include "lights.h"
 
 class Scene
 {
@@ -485,4 +485,4 @@ public:
     std::string           mSceneAcronym;
 };
 
-#endif //__SCENE_HXX__
+#endif //__SCENE_H__

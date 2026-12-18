@@ -22,18 +22,12 @@
  * (The above is MIT License: http://en.wikipedia.org/wiki/MIT_License)
  */
 
-#ifndef __RNG_HXX__
-#define __RNG_HXX__
+#ifndef __RNG_H__
+#define __RNG_H__
 
 #include <vector>
 #include <cmath>
-#include "renderer.hxx"
-
-#if defined(_MSC_VER)
-#   if (_MSC_VER < 1600)
-#       define LEGACY_RNG
-#   endif
-#endif
+#include "renderer.h"
 
 #if !defined(LEGACY_RNG)
 
@@ -189,4 +183,4 @@ typedef RandomBase<TeaImpl> Rng;
 
 #endif
 
-#endif //__RNG_HXX__
+#endif //__RNG_H__
