@@ -44,6 +44,7 @@
 #endif
 #include <string>
 #include <chrono>
+#include <algorithm>
 #include <set>
 #include <sstream>
 
@@ -92,9 +93,23 @@ float render(
     }
     else
     {
-        // Iterations based loop
+        // Iterations based loop; with SMALLVCM_PROFILE=1 prints GPU time of control functions
+        const bool profile = (getenv("SMALLVCM_PROFILE") != nullptr);
+        const char* funcs[] = {"RenderPixel", "TracePath", "TraceLightPath", "BuildHashGrid", "TraceCameraPath"};
+        float total[5] = {};
         for(iter=0; iter < aConfig.mIterations; iter++)
+        {
             renderer->RunIteration(iter);
+            for(int f = 0; profile && f < 5; f++)
+            {
+                float t[4] = {};
+                renderer->GetExecutionTime(funcs[f], t);
+                total[f] += t[0];
+            }
+        }
+        for(int f = 0; profile && f < 5; f++)
+            if(total[f] > 0.0f)
+                printf("\n  %-16s %8.3f ms per iteration", funcs[f], total[f]/float(std::max(aConfig.mIterations, 1)));
     }
 
     const double endT = WallTime();
@@ -263,8 +278,9 @@ int main(int argc, const char *argv[])
     // Renders the image
     printf("Running: %s... ", config.GetName(config.mAlgorithm));
     fflush(stdout);
-    float time = render(config);
-    printf("done in %.2f s\n", time);
+    int usedIterations = 0;
+    float time = render(config, &usedIterations);
+    printf("done in %.2f s (%.3f ms per iteration)\n", time, 1000.0f*time/float(std::max(usedIterations, 1)));
 
     // Saves the image
     std::string extension = config.mOutputName.substr(config.mOutputName.length() - 3, 3);

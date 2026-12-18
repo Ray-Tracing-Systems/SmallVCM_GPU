@@ -159,37 +159,28 @@ Shaders (Slang, все варианты) / Host (Vulkan, все варианты
 - HashGrid на GPU с атомиками: проверка гонок на больших данных (по AGENTS.md).
 - Отличия ГСЧ: побитового совпадения с оригиналом не будет, сравниваем по сходимости к эталону.
 
-## Статус (2026-12-18) и что делать дальше
+## Статус (2026-12-18)
 
-Сделано:
-- Шаг 1 (854b673), шаги 3a/3b/3c (79b9473, 349212d, 6ce91f9).
-- Шаг 4 (этот коммит): `--gpu [--gpu_id N]`, `gpu/gpu_renderer.cpp`, `gpu/gen.sh`, 12 конфигов
-  `gpu/<mega|wave>_<hw|sw>/<eyelight|pathtracer|vertexcm>/kmake.json`, CMake `-DSMALLVCM_GPU=ON`.
-  Сборка GPU: `gpu/gen.sh` (KSLICER_DIR=../kernel_slicer), затем `cmake -B build_gpu -DSMALLVCM_GPU=ON && make`,
-  бинарники `smallvcm_<вариант>`. Проверка: `tools/check.sh <бинарник>`, 0 отклонений на всех 4 вариантах.
-- kernel_slicer, ветка `smallvcm_port`: коммит 89aa0f4d (ядра в заголовках, defines в шейдерах, Slang-синтаксис,
-  тесты 109, 110).
+Сделано всё по шагам 1–6:
+- Шаги 1, 3a–3c, 4 — коммиты 854b673, 79b9473, 349212d, 6ce91f9, 1988c3b.
+- kernel_slicer, ветка `smallvcm_port`: f9c6dfeb, 89aa0f4d, 7fd777eb (UBO со скалярной раскладкой, квалифицированные
+  типы параметров конструктора, тест 111). Регрессия: tests OK 251 + те же 9 FAIL окружения, apps OK 91/SKIP 13/WARN 13.
+- Шаг 5: `tools/perf.py` (медиана 3 запусков по 128 итераций, 4 сцены × 7 алгоритмов × CPU и 4 GPU-варианта),
+  результаты в `tools/perf_radeon8060s.csv`. Профиль control-функций на GPU: `SMALLVCM_PROFILE=1`.
+- Шаг 6: `tools/loc.py` (cloc: исходные/итоговые/изменённые строки по частям и шагам, оценка по алгоритмам,
+  сгенерированный код по вариантам). Таблицы для статьи пишутся с `--tex`. Статья: коммит d9ea7b1
+  (строка в таблице 7 синим в обоих .tex, раздел «Porting an existing project: SmallVCM» в конце supplementary).
 
-Не закоммичено в kernel_slicer (`smallvcm_port`, рабочая копия; kslicer собран с этими правками):
-- `template_rendering_host.cpp`: полностью квалифицированные типы параметров конструктора; `UBOScalarLayout`
-  (UBO с `ScalarDataLayout` в Slang, если в нём есть POD-структура со скалярной раскладкой).
-- `kslicer.h`, `initial_pass.cpp`: `DataMemberInfo::scalarLayout`, `alignInBytes`; `MainClassInfo::uboScalarLayout`.
-- `templates_slang/{common_generated,update_indirect,reduction_finish,z_gp_update_indirect}.slang`: `ScalarDataLayout` у UBO.
-- `ast_matchers.h`: `ToMainAST` для диапазонов в `MainFuncAnalyzerRT` (if(kernel_) в заголовках).
-- Новый тест `apps/tests/111_ubo_struct_scalar_layout` — **сейчас падает** (cpu 24.72, gpu 16.48).
-  Причина найдена: при `uboScalarLayout` хост всё равно вставляет dummy-поля выравнивания (`Camera m_cam; uint dummy0..2;`),
-  а шейдер — нет. `float4` в LiteMath без `alignas` (выравнивание 4), поэтому C++-раскладка и так совпадает со скалярной.
-  Исправление: в `PrepareUBOJson` при `uboScalarLayout` не генерировать dummy-поля (место — цикл с `IsDummy`
-  после сортировки). В VertexCM работало случайно: `float4`-члены шли первыми.
+Как воспроизвести:
+```
+gpu/gen.sh && cmake -B build_gpu -DSMALLVCM_GPU=ON && cmake --build build_gpu -j && cmake --build build -j
+for v in mega_hw mega_sw wave_hw wave_sw; do tools/check.sh build_gpu/smallvcm_$v out_$v refs 16 --gpu; done
+python3 tools/perf.py --iters 128 --runs 3 --out perf.csv --tex <paper>/tables/smallvcm_perf.tex
+CLOC=cloc python3 tools/loc.py --tex <paper>/tables/smallvcm_loc.tex
+```
+`cloc` в системе не установлен; использовался пакет cloc 1.98 из apt, распакованный без установки
+(`apt-get download cloc libalgorithm-diff-perl libregexp-common-perl libparallel-forkmanager-perl libmoo-perl`,
+`dpkg-deb -x`, `PERL5LIB=.../usr/share/perl5`).
 
-Дальше:
-1. Починить тест 111, прогнать регрессию kernel_slicer (ожидается tests OK 251 + те же 9 FAIL окружения:
-   071/072/073/104/105 run -11, 103 build; apps OK 91 / SKIP 13 / WARN 13), обновить `doc/features.md`
-   (UBO scalar layout, квалифицированные типы параметров конструктора, `additionaIncludes`), закоммитить в `smallvcm_port`.
-   Затем перегенерировать SmallVCM (`gpu/gen.sh`) и снова проверить 4 варианта.
-2. Шаг 5: замеры CPU / mega-hw / mega-sw / wave-hw / wave-sw. Время GPU выглядит подозрительно малым
-   (PT, 16 итераций — 0.01 с): проверить, что измеряется (синхронность, `GetExecutionTime`), брать медиану нескольких запусков.
-3. Шаг 6: `cloc` (не установлен: `sudo apt install cloc`) — исходные строки (база 854b673), изменённые строки,
-   итоговые строки, сгенерированные шейдеры/хост; разделы в конец supplementary; одна синяя строка в таблице 7
-   в `crossrt_tracked_changes.tex` и `crossrt_ieee_template.tex`; коммит в репозиторий статьи.
-4. Позже: раздел supplementary о сложной геометрии с мешами через `ISceneObject`.
+Осталось:
+- Раздел supplementary о сложной геометрии с мешами через `ISceneObject` (по просьбе автора — позже).

@@ -42,7 +42,7 @@ else()
 endif()
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-  target_compile_options(smallvcm PRIVATE -Wall)
+  target_compile_options(smallvcm PRIVATE -Wall -Wno-attributes) # [[size(...)]] is for kernel_slicer
 endif()
 
 # GPU executables: one per variant, all classes of the variant are linked together

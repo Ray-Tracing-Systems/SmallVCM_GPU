@@ -52,10 +52,10 @@ struct Ray
 
 struct Isect
 {
-    Isect()
+    Isect() : dist(0.0f), matID(-1), lightID(-1)
     {}
 
-    Isect(float aMaxDist):dist(aMaxDist)
+    Isect(float aMaxDist) : dist(aMaxDist), matID(-1), lightID(-1)
     {}
 
     float dist;    //!< Distance to closest intersection (serves as ray.tmax)

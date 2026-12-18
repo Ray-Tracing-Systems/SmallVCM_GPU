@@ -26,6 +26,7 @@
 #define __FRAMEBUFFER_H__
 
 #include <vector>
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <string.h>
@@ -69,7 +70,7 @@ public:
 
     void Clear()
     {
-        memset(&mColor[0], 0, sizeof(Vec3f) * mColor.size());
+        std::fill(mColor.begin(), mColor.end(), Vec3f(0.0f));
     }
 
     void Add(const Framebuffer& aOther)
