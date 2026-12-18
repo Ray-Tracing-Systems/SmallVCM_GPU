@@ -16,7 +16,7 @@ GROUPS = [
   ("VertexCM (LT, PPM, BPM, BPT, VCM)", ["vertexcm.h", "hashgrid.h"]),
   ("Shared (scene, BSDF, lights, math)", ["bsdf.h", "camera.h", "frame.h", "geometry.h", "lights.h", "materials.h",
                                           "math.h", "ray.h", "renderer.h", "rng.h", "scene.h", "utils.h"]),
-  ("Host only (main, config, output)",  ["smallvcm.cpp", "config.h", "framebuffer.h", "html_writer.h", "scene_loaders.h"]),
+  ("Host only (main, config, output, scene loading)",  ["smallvcm.cpp", "config.h", "framebuffer.h", "html_writer.h", "scene_loaders.h"]),
 ]
 CLASSES  = [("eyelight", "EyeLight (EL)"), ("pathtracer", "PathTracer (PT)"),
             ("vertexcm", "VertexCM (LT, PPM, BPM, BPT, VCM)")]
@@ -25,7 +25,8 @@ VARIANTS = ["mega_hw", "mega_sw", "wave_hw", "wave_sw"]
 STEPS    = [("79b9473", "1: LiteMath vectors, TEA generator"),
             ("349212d", "2: plain data, parallel paths, hash grid with kernels"),
             ("6ce91f9", "3: host-only code hidden from the translator"),
-            ("1988c3b", "4: GPU generation, timing output")]
+            ("bcd4769", "4: GPU generation, timing output"),
+            ("fd4cecf", "5: compact positions of light vertices; mesh scenes (host only)")]
 KEYS     = ["orig", "final", "modified", "added", "removed", "changed"]
 
 # Functions of VertexCM by the features they implement: the five algorithms share the class, the code of each
@@ -199,7 +200,7 @@ def tex(r, path):
   L.append(r"\textbf{Total} & %s \\" % " & ".join(r"\textbf{%d}" % sum(d[k] for d in r["input"]) for k in KEYS))
   L += [r"\hline", r"\end{tabular}", r"\end{table}", ""]
   L += [r"\begin{table}[h]", r"\centering",
-        r"\caption{\label{tab:smallvcm-steps} Changed lines of SmallVCM by steps of porting (\texttt{cloc --diff} of consecutive versions; the sum over steps is larger than the total of table~\ref{tab:smallvcm-loc}, since some lines were changed twice). Steps 1 and 2 make the code parallel and GPU-friendly, steps 3 and 4 are specific to our translator.}",
+        r"\caption{\label{tab:smallvcm-steps} Changed lines of SmallVCM by steps of porting (\texttt{cloc --diff} of consecutive versions; the sum over steps is larger than the total of table~\ref{tab:smallvcm-loc}, since some lines were changed twice). Steps 1 and 2 make the code parallel and GPU-friendly, steps 3 and 4 are specific to our translator; step 5 is an optimization of vertex merging (it is useful for CPU too) and loading of scenes with triangle meshes (host code).}",
         r"\setlength{\tabcolsep}{2.5pt}", r"\begin{tabular}{|p{4.2cm}|r|r|r|r|}", r"\hline",
         r"Step & Modif. & Added & Rem. & Changed \\", r"\hline"]
   for d in r["steps"]:
@@ -242,7 +243,8 @@ def main():
   if a.json:
     with open(a.json, "w") as f:
       json.dump({"algo": {alg: tot for alg, _, _, tot in algo_rows(r)},
-                 "host_only": r["input"][4]["final"], "total": sum(d["final"] for d in r["input"])}, f)
+                 "host_only": r["input"][4]["final"], "total": sum(d["final"] for d in r["input"]),
+                 "changed": sum(d["changed"] for d in r["input"]), "glue": r["glue"]}, f)
 
 if __name__ == "__main__":
   main()

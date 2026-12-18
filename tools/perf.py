@@ -19,7 +19,7 @@ COLS  = [("CPU",     ["build/smallvcm"]),
          ("wave-sw", ["build_gpu/smallvcm_wave_sw", "--gpu"])]
 # names of scenes in the paper
 NAMES = {"0": "Box, sun", "1": "Box, mirror ball", "2": "Box, point", "3": "Box, env.",
-         "bunny": "Bunny (144K)", "dragon": "Dragon (871K)", "buddha": "Buddha (1.09M)", "corridor": "Corridor (41 lights)"}
+         "bunny": "Bunny (144K)", "dragon": "Dragon (871K)", "buddha": "Buddha (1.09M)", "corridor": "Corridor (40 lights)"}
 
 def scene_args(scene, models):
   if scene.isdigit():
@@ -53,8 +53,8 @@ def tex(rows, path, iters, runs, res):
     else:
       cap = (r"\caption{\label{tab:smallvcm-perf-mesh} Time of one iteration of SmallVCM for scenes with triangle meshes, ms "
              r"(the same settings as in table~\ref{tab:smallvcm-perf}). Bunny, Dragon and Buddha -- models (number of triangles) "
-             r"in the Cornell box with area light instead of the mirror ball; Corridor -- a scene in Hydra XML format with 41 "
-             r"rectangle area lights (82 triangle lights) and sky light. Best result in row is marked with bold text.}")
+             r"in the Cornell box with area light instead of the mirror ball; Corridor -- a scene in Hydra XML format with 40 "
+             r"rectangle area lights (80 triangle lights) and sky light. Best result in row is marked with bold text.}")
     L += [r"\begin{table}[h]", r"\centering", cap, r"\setlength{\tabcolsep}{2.5pt}", r"\begin{tabular}{|l|l|r|r|r|r|r|r|}",
           r"\hline", r"scene & alg. & " + " & ".join(names) + r" & speedup \\", r"\hline"]
     prev = None

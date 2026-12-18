@@ -178,9 +178,8 @@ for v in mega_hw mega_sw wave_hw wave_sw; do tools/check.sh build_gpu/smallvcm_$
 python3 tools/perf.py --iters 128 --runs 3 --out perf.csv --tex <paper>/tables/smallvcm_perf.tex
 CLOC=cloc python3 tools/loc.py --tex <paper>/tables/smallvcm_loc.tex
 ```
-`cloc` в системе не установлен; использовался пакет cloc 1.98 из apt, распакованный без установки
-(`apt-get download cloc libalgorithm-diff-perl libregexp-common-perl libparallel-forkmanager-perl libmoo-perl`,
-`dpkg-deb -x`, `PERL5LIB=.../usr/share/perl5`).
+`cloc` установлен в системе (`/usr/bin/cloc`).
 
-Осталось:
-- Раздел supplementary о сложной геометрии с мешами через `ISceneObject` (по просьбе автора — позже).
+Шаг 7 (коммит fd4cecf и следующие): компактные позиции световых вершин, сцены с мешами (`--obj`, `--hydra`),
+сравнение строк с BDPM (`tools/loc_bdpm.py`), замеры с зафиксированными частотами, README.md с картинками и графиками
+(`tools/render_gallery.sh`, `tools/charts.py`). Подробности в PORTING_NOTES.md.
