@@ -28,8 +28,10 @@
 #include <vector>
 #include <cmath>
 #include "scene.h"
-#include "framebuffer.h"
 #include "rng.h"
+#ifndef KERNEL_SLICER
+#include "framebuffer.h"
+#endif
 
 using LiteMath::InterlockedAdd;
 
@@ -58,13 +60,16 @@ public:
 
     // Builds the acceleration structure and allocates memory which depends on settings (mMaxPathLength).
     // Is called after the settings and before the first iteration (on GPU before CommitDeviceData).
+#ifndef KERNEL_SLICER
     virtual void Prepare() { CommitGeometry(); }
+#endif
 
     // Are overriden in generated GPU classes
     virtual void CommitDeviceData() {}
     virtual void UpdateMembersPlainData() {}
     virtual void GetExecutionTime(const char* a_funcName, float a_out[4]) {}
 
+#ifndef KERNEL_SLICER
     void GetFramebuffer(Framebuffer& oFramebuffer)
     {
         std::vector<float> color(mColor.size());
@@ -79,6 +84,7 @@ public:
         if(mIterations > 0)
             oFramebuffer.Scale(1.f / mIterations);
     }
+#endif
 
     //! Whether this renderer was used at all
     bool WasUsed() const { return mIterations > 0; }
@@ -115,7 +121,7 @@ protected:
     void kernel1D_CopyColor(float* a_out, uint a_size)
     {
         #pragma omp parallel for
-        for(int i = 0; i < int(a_size); i++)
+        for(uint i = 0; i < a_size; i++)
             a_out[i] = mColor[i];
     }
 

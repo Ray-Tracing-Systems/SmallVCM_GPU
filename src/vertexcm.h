@@ -28,6 +28,7 @@
 #include <vector>
 #include <cmath>
 #include <cassert>
+#include <cstdio>
 #include <numeric>
 #include "renderer.h"
 #include "bsdf.h"
@@ -255,6 +256,7 @@ public:
 
     // Light vertices of each light path are stored in its own fixed range of slots (instead of
     // push_back into one vector), so light paths can be traced in parallel
+#ifndef KERNEL_SLICER
     virtual void Prepare()
     {
         AbstractRenderer::Prepare();
@@ -270,6 +272,7 @@ public:
         mCellEnds.resize(mUseVM ? pathCount : 1);
         mIndices.resize(mUseVM ? pathCount * mMaxLightVertices : 1);
     }
+#endif
 
     virtual void RunIteration(int aIteration)
     {
@@ -760,16 +763,16 @@ protected:
     void kernel1D_ClearCells(uint aCellCount)
     {
         #pragma omp parallel for
-        for(int i = 0; i < int(aCellCount); i++)
+        for(uint i = 0; i < aCellCount; i++)
             mCellEnds[i] = 0;
     }
 
     void kernel1D_CountCells(uint aVertexCount)
     {
         #pragma omp parallel for
-        for(int i = 0; i < int(aVertexCount); i++)
+        for(uint i = 0; i < aVertexCount; i++)
         {
-            if(IsLightVertexValid(uint(i)))
+            if(IsLightVertexValid(i))
             {
                 const Vec3f &pos = mLightVertices[i].GetPosition();
                 InterlockedAdd(mCellEnds[GetCellIndex(pos)], 1);
@@ -780,14 +783,14 @@ protected:
     void kernel1D_FillCells(uint aVertexCount)
     {
         #pragma omp parallel for
-        for(int i = 0; i < int(aVertexCount); i++)
+        for(uint i = 0; i < aVertexCount; i++)
         {
-            if(IsLightVertexValid(uint(i)))
+            if(IsLightVertexValid(i))
             {
                 const Vec3f &pos = mLightVertices[i].GetPosition();
                 int targetIdx = 0;
                 InterlockedAdd(mCellEnds[GetCellIndex(pos)], 1, targetIdx);
-                mIndices[targetIdx] = i;
+                mIndices[targetIdx] = int(i);
             }
         }
     }

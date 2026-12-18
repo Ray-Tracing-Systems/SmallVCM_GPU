@@ -5,3 +5,10 @@
 *.html
 /build*/
 /refs*/
+__pycache__/
+# kernel_slicer output (only configs and stubs are kept in gpu/)
+/gpu/*/*/*_generated*
+/gpu/*/*/*_temp.cpp
+/gpu/*/*/shaders_generated/
+/gpu/*/*/include/
+/gpu/*/*/gen.log
