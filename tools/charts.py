@@ -2,8 +2,8 @@
 """Draw SVG charts of the performance of SmallVCM for README (no dependencies).
 
 Usage: tools/charts.py [--csv tools/perf_radeon8060s.csv] [--out doc/images]
-Writes perf_box.svg (scenes 0-3, Cornell box variants) and perf_mesh.svg (OBJ models and Corridor):
-speedup of every GPU variant over the CPU version, geometric mean over the scenes of the group, per algorithm.
+Writes perf_mesh.svg (scenes with triangle meshes: OBJ models in the Cornell box and Corridor):
+speedup of every GPU variant over the CPU version, geometric mean over the scenes, per algorithm.
 """
 import argparse, csv, math, os
 
@@ -12,19 +12,20 @@ VARIANTS = ["mega-hw", "mega-sw", "wave-hw", "wave-sw"]
 COLORS   = ["#257de0", "#f47230", "#00b894", "#f2a600"]  # default categorical slots 1-4 (adjacent pairs validated)
 ALGOS    = ["el", "pt", "lt", "ppm", "bpm", "bpt", "vcm"]
 TEXT, TEXT2, GRID, SURFACE = "#191919", "#666666", "#e6e6e6", "#ffffff"
-GROUPS   = {"box":  (["0", "1", "2", "3"], "Cornell box scenes (4 scenes)"),
-            "mesh": (["bunny", "dragon", "buddha", "corridor"], "mesh scenes (bunny, dragon, buddha, corridor)")}
+GROUPS   = {"mesh": (["bunny", "dragon", "buddha", "corridor"], "scenes with triangle meshes",
+                     "Scenes: Stanford Bunny (144K triangles), Dragon (871K) and Buddha (1.09M) in the Cornell box; "
+                     "Corridor (Hydra XML, 40 area lights + sky)")}
 
 def geomean(xs):
   return math.exp(sum(math.log(x) for x in xs) / len(xs))
 
-def chart(rows, scenes, title):
+def chart(rows, scenes, title, scenesText):
   data = {}  # algo -> [speedup per variant]
   for algo in ALGOS:
     sel = [r for r in rows if r["scene"] in scenes and r["algorithm"] == algo]
     if sel:
       data[algo] = [geomean([float(r["CPU"]) / float(r[v]) for r in sel]) for v in VARIANTS]
-  W, H, left, right, top, bottom = 860, 420, 56, 16, 92, 44
+  W, H, left, right, top, bottom = 860, 440, 56, 16, 112, 44
   pw, ph = W - left - right, H - top - bottom
   vmax = max(max(v) for v in data.values())
   step = 5 if vmax <= 40 else 10
@@ -35,12 +36,13 @@ def chart(rows, scenes, title):
        '<rect width="100%%" height="100%%" fill="%s"/>' % SURFACE,
        '<text x="%d" y="24" font-size="16" font-weight="bold" fill="%s">Speedup over CPU (32 threads), %s</text>' % (left, TEXT, title),
        '<text x="%d" y="44" font-size="12" fill="%s">Radeon 8060S (integrated GPU) vs Ryzen AI MAX+ 395; '
-       '512x512; geometric mean over the scenes; higher is better</text>' % (left, TEXT2)]
+       '512x512; geometric mean over the scenes; higher is better</text>' % (left, TEXT2),
+       '<text x="%d" y="62" font-size="12" fill="%s">%s</text>' % (left, TEXT2, scenesText)]
   # legend: one row above the plot
   lx = left
   for v, c in zip(VARIANTS, COLORS):
-    s.append('<rect x="%d" y="58" width="12" height="12" rx="2" fill="%s"/>' % (lx, c))
-    s.append('<text x="%d" y="68.5" font-size="12" fill="%s">%s</text>' % (lx + 17, TEXT, v))
+    s.append('<rect x="%d" y="78" width="12" height="12" rx="2" fill="%s"/>' % (lx, c))
+    s.append('<text x="%d" y="88.5" font-size="12" fill="%s">%s</text>' % (lx + 17, TEXT, v))
     lx += 100
   # grid and y axis
   for t in range(0, ymax + 1, step):
@@ -72,10 +74,10 @@ def main():
   a = ap.parse_args()
   rows = list(csv.DictReader(open(a.csv)))
   os.makedirs(a.out, exist_ok=True)
-  for name, (scenes, title) in GROUPS.items():
+  for name, (scenes, title, scenesText) in GROUPS.items():
     if any(r["scene"] in scenes for r in rows):
       with open(os.path.join(a.out, "perf_%s.svg" % name), "w") as f:
-        f.write(chart(rows, scenes, title))
+        f.write(chart(rows, scenes, title, scenesText))
       print("wrote", os.path.join(a.out, "perf_%s.svg" % name))
 
 if __name__ == "__main__":
