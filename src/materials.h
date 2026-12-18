@@ -30,7 +30,6 @@
 #include "math.h"
 #include "frame.h"
 #include "ray.h"
-#include "scene.h"
 #include "utils.h"
 
 class Material

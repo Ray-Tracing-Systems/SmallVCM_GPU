@@ -28,10 +28,10 @@
 #include <vector>
 #include <cmath>
 #include <cassert>
+#include <numeric>
 #include "renderer.h"
 #include "bsdf.h"
 #include "rng.h"
-#include "hashgrid.h"
 
 ////////////////////////////////////////////////////////////////////////////////
 // A NOTE ON PATH MIS WEIGHT EVALUATION
@@ -66,9 +66,9 @@ class VertexCM : public AbstractRenderer
         Vec3f mOrigin;             // Path origin
         Vec3f mDirection;          // Where to go next
         Vec3f mThroughput;         // Path throughput
-        uint  mPathLength    : 30; // Number of path segments, including this
-        uint  mIsFiniteLight :  1; // Just generate by finite light
-        uint  mSpecularPath  :  1; // All scattering events so far were specular
+        uint  mPathLength;         // Number of path segments, including this
+        uint  mIsFiniteLight;      // Just generate by finite light
+        uint  mSpecularPath;       // All scattering events so far were specular
 
         float dVCM; // MIS quantity used for vertex connection and merging
         float dVC;  // MIS quantity used for vertex connection
@@ -76,7 +76,6 @@ class VertexCM : public AbstractRenderer
     };
 
     // Path vertex, used for merging and connection
-    template<bool tFromLight>
     struct PathVertex
     {
         Vec3f mHitpoint;   // Position of the vertex
@@ -84,7 +83,7 @@ class VertexCM : public AbstractRenderer
         uint  mPathLength; // Number of segments between source and vertex
 
         // Stores all required local information, including incoming direction.
-        BSDF<tFromLight> mBsdf;
+        BSDF  mBsdf;
 
         float dVCM; // MIS quantity used for vertex connection and merging
         float dVC;  // MIS quantity used for vertex connection
@@ -97,85 +96,59 @@ class VertexCM : public AbstractRenderer
         }
     };
 
-    typedef PathVertex<false> CameraVertex;
-    typedef PathVertex<true>  LightVertex;
+    typedef PathVertex CameraVertex;
+    typedef PathVertex LightVertex;
 
-    typedef BSDF<false>       CameraBSDF;
-    typedef BSDF<true>        LightBSDF;
+    typedef BSDF       CameraBSDF;
+    typedef BSDF       LightBSDF;
 
     // Range query used for PPM, BPT, and VCM. When HashGrid finds a vertex
-    // within range -- Process() is called and vertex
+    // within range -- MergeVertex() is called and vertex
     // merging is performed. BSDF of the camera vertex is used.
-    class RangeQuery
+    // (It was the method Process of class RangeQuery, which kept references to the renderer.)
+    Vec3f MergeVertex(
+        const LightVertex  &aLightVertex,
+        const CameraBSDF   &aCameraBsdf,
+        const SubPathState &aCameraState) const
     {
-    public:
+        // Reject if full path length below/above min/max path length
+        if((aLightVertex.mPathLength + aCameraState.mPathLength > mMaxPathLength) ||
+           (aLightVertex.mPathLength + aCameraState.mPathLength < mMinPathLength))
+             return Vec3f(0.f);
 
-        RangeQuery(
-            const VertexCM     &aVertexCM,
-            const Vec3f        &aCameraPosition,
-            const CameraBSDF   &aCameraBsdf,
-            const SubPathState &aCameraState
-        ) : 
-            mVertexCM(aVertexCM),
-            mCameraPosition(aCameraPosition),
-            mCameraBsdf(aCameraBsdf),
-            mCameraState(aCameraState),
-            mContrib(0.f)
-        {}
+        // Retrieve light incoming direction in world coordinates
+        const Vec3f lightDirection = aLightVertex.mBsdf.WorldDirFix();
 
-        const Vec3f& GetPosition() const { return mCameraPosition; }
+        float cosCamera, cameraBsdfDirPdfW, cameraBsdfRevPdfW;
+        const Vec3f cameraBsdfFactor = aCameraBsdf.Evaluate(
+            lightDirection, cosCamera, &cameraBsdfDirPdfW,
+            &cameraBsdfRevPdfW);
 
-        const Vec3f& GetContrib() const { return mContrib; }
+        if(IsZero(cameraBsdfFactor))
+            return Vec3f(0.f);
 
-        void Process(const LightVertex& aLightVertex)
-        {
-            // Reject if full path length below/above min/max path length
-            if((aLightVertex.mPathLength + mCameraState.mPathLength > mVertexCM.mMaxPathLength) ||
-               (aLightVertex.mPathLength + mCameraState.mPathLength < mVertexCM.mMinPathLength))
-                 return;
+        cameraBsdfDirPdfW *= aCameraBsdf.ContinuationProb();
 
-            // Retrieve light incoming direction in world coordinates
-            const Vec3f lightDirection = aLightVertex.mBsdf.WorldDirFix();
+        // Even though this is pdf from camera BSDF, the continuation probability
+        // must come from light BSDF, because that would govern it if light path
+        // actually continued
+        cameraBsdfRevPdfW *= aLightVertex.mBsdf.ContinuationProb();
 
-            float cosCamera, cameraBsdfDirPdfW, cameraBsdfRevPdfW;
-            const Vec3f cameraBsdfFactor = mCameraBsdf.Evaluate(
-                mVertexCM.mScene, lightDirection, cosCamera, &cameraBsdfDirPdfW,
-                &cameraBsdfRevPdfW);
+        // Partial light sub-path MIS weight [tech. rep. (38)]
+        const float wLight = aLightVertex.dVCM * mMisVcWeightFactor +
+            aLightVertex.dVM * Mis(cameraBsdfDirPdfW);
 
-            if(IsZero(cameraBsdfFactor))
-                return;
+        // Partial eye sub-path MIS weight [tech. rep. (39)]
+        const float wCamera = aCameraState.dVCM * mMisVcWeightFactor +
+            aCameraState.dVM * Mis(cameraBsdfRevPdfW);
 
-            cameraBsdfDirPdfW *= mCameraBsdf.ContinuationProb();
+        // Full path MIS weight [tech. rep. (37)]. No MIS for PPM
+        const float misWeight = mPpm ?
+            1.f :
+            1.f / (wLight + 1.f + wCamera);
 
-            // Even though this is pdf from camera BSDF, the continuation probability
-            // must come from light BSDF, because that would govern it if light path
-            // actually continued
-            cameraBsdfRevPdfW *= aLightVertex.mBsdf.ContinuationProb();
-
-            // Partial light sub-path MIS weight [tech. rep. (38)]
-            const float wLight = aLightVertex.dVCM * mVertexCM.mMisVcWeightFactor +
-                aLightVertex.dVM * mVertexCM.Mis(cameraBsdfDirPdfW);
-
-            // Partial eye sub-path MIS weight [tech. rep. (39)]
-            const float wCamera = mCameraState.dVCM * mVertexCM.mMisVcWeightFactor +
-                mCameraState.dVM * mVertexCM.Mis(cameraBsdfRevPdfW);
-
-            // Full path MIS weight [tech. rep. (37)]. No MIS for PPM
-            const float misWeight = mVertexCM.mPpm ?
-                1.f :
-                1.f / (wLight + 1.f + wCamera);
-
-            mContrib += misWeight * cameraBsdfFactor * aLightVertex.mThroughput;
-        }
-
-    private:
-
-        const VertexCM     &mVertexCM;
-        const Vec3f        &mCameraPosition;
-        const CameraBSDF   &mCameraBsdf;
-        const SubPathState &mCameraState;
-        Vec3f              mContrib;
-    };
+        return misWeight * cameraBsdfFactor * aLightVertex.mThroughput;
+    }
 
 public:
 
@@ -212,11 +185,10 @@ public:
         const float   aRadiusAlpha,
         int           aSeed = 1234
     ) :
-        AbstractRenderer(aScene),
-        mRng(aSeed),
-        mLightTraceOnly(false),
-        mUseVC(false),
+        AbstractRenderer(aScene, aSeed),
         mUseVM(false),
+        mUseVC(false),
+        mLightTraceOnly(false),
         mPpm(false)
     {
         switch(aAlgorithm)
@@ -247,9 +219,9 @@ public:
         {
             // We will check the scene to make sure it does not contain mixed
             // specular and non-specular materials
-            for(int i = 0; i < mScene.GetMaterialCount(); ++i)
+            for(int i = 0; i < GetMaterialCount(); ++i)
             {
-                const Material &mat = mScene.GetMaterial(i);
+                const Material &mat = GetMaterial(i);
 
                 const bool hasNonSpecular =
                     (MaxComp(mat.mDiffuseReflectance) > 0) ||
@@ -277,16 +249,34 @@ public:
             }
         }
 
-        mBaseRadius  = aRadiusFactor * mScene.mSceneSphere.mSceneRadius;
+        mBaseRadius  = aRadiusFactor * mSceneSphere.mSceneRadius;
         mRadiusAlpha = aRadiusAlpha;
+    }
+
+    // Light vertices of each light path are stored in its own fixed range of slots (instead of
+    // push_back into one vector), so light paths can be traced in parallel
+    virtual void Prepare()
+    {
+        AbstractRenderer::Prepare();
+
+        const int pathCount = int(mCamera.mResolution.x) * int(mCamera.mResolution.y);
+
+        // A light path stores vertices with path length 1 .. mMaxPathLength-1
+        mMaxLightVertices = std::max(1u, mMaxPathLength - 1);
+        mLightVertexCount.resize(pathCount, 0);
+        mLightVertices.resize((mUseVC || mUseVM) ? pathCount * mMaxLightVertices : 1);
+
+        // The number of cells is somewhat arbitrary, but seems to work ok
+        mCellEnds.resize(mUseVM ? pathCount : 1);
+        mIndices.resize(mUseVM ? pathCount * mMaxLightVertices : 1);
     }
 
     virtual void RunIteration(int aIteration)
     {
         // While we have the same number of pixels (camera paths)
         // and light paths, we do keep them separate for clarity reasons
-        const int resX = int(mScene.mCamera.mResolution.x);
-        const int resY = int(mScene.mCamera.mResolution.y);
+        const int resX = int(mCamera.mResolution.x);
+        const int resY = int(mCamera.mResolution.y);
         const int pathCount = resX * resY;
         mScreenPixelCount = float(resX * resY);
         mLightSubPathCount   = float(resX * resY);
@@ -307,93 +297,19 @@ public:
         mMisVmWeightFactor = mUseVM ? Mis(etaVCM)       : 0.f;
         mMisVcWeightFactor = mUseVC ? Mis(1.f / etaVCM) : 0.f;
 
-        // Clear path ends, nothing ends anywhere
-        mPathEnds.resize(pathCount);
-        memset(&mPathEnds[0], 0, mPathEnds.size() * sizeof(int));
+        // Grid for merging
+        mRadius      = radius;
+        mRadiusSqr   = radiusSqr;
+        mCellSize    = mRadius * 2.f;
+        mInvCellSize = 1.f / mCellSize;
 
-        // Remove all light vertices and reserve space for some
-        mLightVertices.reserve(pathCount);
-        mLightVertices.clear();
+        // Members which are changed every iteration are copied to GPU
+        UpdateMembersPlainData();
 
         //////////////////////////////////////////////////////////////////////////
         // Generate light paths
         //////////////////////////////////////////////////////////////////////////
-        for(int pathIdx = 0; pathIdx < pathCount; pathIdx++)
-        {
-            SubPathState lightState;
-            GenerateLightSample(lightState);
-
-            //////////////////////////////////////////////////////////////////////////
-            // Trace light path
-            for(;; ++lightState.mPathLength)
-            {
-                // Offset ray origin instead of setting tmin due to numeric
-                // issues in ray-sphere intersection. The isect.dist has to be
-                // extended by this EPS_RAY after hit point is determined
-                Ray ray(lightState.mOrigin + lightState.mDirection * EPS_RAY,
-                    lightState.mDirection, 0);
-                Isect isect(1e36f);
-
-                if(!mScene.Intersect(ray, isect))
-                    break;
-
-                const Vec3f hitPoint = ray.org + ray.dir * isect.dist;
-                isect.dist += EPS_RAY;
-
-                LightBSDF bsdf(ray, isect, mScene);
-                if(!bsdf.IsValid())
-                    break;
-
-                // Update the MIS quantities before storing them at the vertex.
-                // These updates follow the initialization in GenerateLightSample() or
-                // SampleScattering(), and together implement equations [tech. rep. (31)-(33)]
-                // or [tech. rep. (34)-(36)], respectively.
-                {
-                    // Infinite lights use MIS handled via solid angle integration,
-                    // so do not divide by the distance for such lights [tech. rep. Section 5.1]
-                    if(lightState.mPathLength > 1 || lightState.mIsFiniteLight == 1)
-                        lightState.dVCM *= Mis(Sqr(isect.dist));
-
-                    lightState.dVCM /= Mis(std::abs(bsdf.CosThetaFix()));
-                    lightState.dVC  /= Mis(std::abs(bsdf.CosThetaFix()));
-                    lightState.dVM  /= Mis(std::abs(bsdf.CosThetaFix()));
-                }
-
-                // Store vertex, unless BSDF is purely specular, which prevents
-                // vertex connections and merging
-                if(!bsdf.IsDelta() && (mUseVC || mUseVM))
-                {
-                    LightVertex lightVertex;
-                    lightVertex.mHitpoint   = hitPoint;
-                    lightVertex.mThroughput = lightState.mThroughput;
-                    lightVertex.mPathLength = lightState.mPathLength;
-                    lightVertex.mBsdf       = bsdf;
-
-                    lightVertex.dVCM = lightState.dVCM;
-                    lightVertex.dVC  = lightState.dVC;
-                    lightVertex.dVM  = lightState.dVM;
-
-                    mLightVertices.push_back(lightVertex);
-                }
-
-                // Connect to camera, unless BSDF is purely specular
-                if(!bsdf.IsDelta() && (mUseVC || mLightTraceOnly))
-                {
-                    if(lightState.mPathLength + 1 >= mMinPathLength)
-                        ConnectToCamera(lightState, hitPoint, bsdf);
-                }
-
-                // Terminate if the path would become too long after scattering
-                if(lightState.mPathLength + 2 > mMaxPathLength)
-                    break;
-
-                // Continue random walk
-                if(!SampleScattering(bsdf, hitPoint, lightState))
-                    break;
-            }
-
-            mPathEnds[pathIdx] = (int)mLightVertices.size();
-        }
+        TraceLightPathBlock(uint(pathCount), uint(aIteration), mMaxPathLength, 1);
 
         //////////////////////////////////////////////////////////////////////////
         // Build hash grid
@@ -401,153 +317,576 @@ public:
 
         // Only build grid when merging (VCM, BPM, and PPM)
         if(mUseVM)
-        {
-            // The number of cells is somewhat arbitrary, but seems to work ok
-            mHashGrid.Reserve(pathCount);
-            mHashGrid.Build(mLightVertices, radius);
-        }
+            BuildHashGrid(uint(pathCount * mMaxLightVertices), uint(mCellEnds.size()));
 
         //////////////////////////////////////////////////////////////////////////
         // Generate camera paths
         //////////////////////////////////////////////////////////////////////////
 
         // Unless rendering with traditional light tracing
-        for(int pathIdx = 0; (pathIdx < pathCount) && (!mLightTraceOnly); ++pathIdx)
-        {
-            SubPathState cameraState;
-            const Vec2f screenSample = GenerateCameraSample(pathIdx, cameraState);
-            Vec3f color(0.f);
-
-            //////////////////////////////////////////////////////////////////////
-            // Trace camera path
-            for(;; ++cameraState.mPathLength)
-            {
-                // Offset ray origin instead of setting tmin due to numeric
-                // issues in ray-sphere intersection. The isect.dist has to be
-                // extended by this EPS_RAY after hit point is determined
-                Ray ray(cameraState.mOrigin + cameraState.mDirection * EPS_RAY,
-                    cameraState.mDirection, 0);
-
-                Isect isect(1e36f);
-
-                // Get radiance from environment
-                if(!mScene.Intersect(ray, isect))
-                {
-                    if(mScene.GetBackground() != NULL)
-                    {
-                        if(cameraState.mPathLength >= mMinPathLength)
-                        {
-                            color += cameraState.mThroughput *
-                                GetLightRadiance(mScene.GetBackground(), cameraState,
-                                Vec3f(0.f), ray.dir);
-                        }
-                    }
-
-                    break;
-                }
-
-                const Vec3f hitPoint = ray.org + ray.dir * isect.dist;
-                isect.dist += EPS_RAY;
-
-                CameraBSDF bsdf(ray, isect, mScene);
-                if(!bsdf.IsValid())
-                    break;
-
-                // Update the MIS quantities, following the initialization in
-                // GenerateLightSample() or SampleScattering(). Implement equations
-                // [tech. rep. (31)-(33)] or [tech. rep. (34)-(36)], respectively.
-                {
-                    cameraState.dVCM *= Mis(Sqr(isect.dist));
-                    cameraState.dVCM /= Mis(std::abs(bsdf.CosThetaFix()));
-                    cameraState.dVC  /= Mis(std::abs(bsdf.CosThetaFix()));
-                    cameraState.dVM  /= Mis(std::abs(bsdf.CosThetaFix()));
-                }
-
-                // Light source has been hit; terminate afterwards, since
-                // our light sources do not have reflective properties
-                if(isect.lightID >= 0)
-                {
-                    const AbstractLight *light = mScene.GetLightPtr(isect.lightID);
-                
-                    if(cameraState.mPathLength >= mMinPathLength)
-                    {
-                        color += cameraState.mThroughput *
-                            GetLightRadiance(light, cameraState, hitPoint, ray.dir);
-                    }
-                    
-                    break;
-                }
-
-                // Terminate if eye sub-path is too long for connections or merging
-                if(cameraState.mPathLength >= mMaxPathLength)
-                    break;
-
-                ////////////////////////////////////////////////////////////////
-                // Vertex connection: Connect to a light source
-                if(!bsdf.IsDelta() && mUseVC)
-                {
-                    if(cameraState.mPathLength + 1>= mMinPathLength)
-                    {
-                        color += cameraState.mThroughput *
-                            DirectIllumination(cameraState, hitPoint, bsdf);
-                    }
-                }
-
-                ////////////////////////////////////////////////////////////////
-                // Vertex connection: Connect to light vertices
-                if(!bsdf.IsDelta() && mUseVC)
-                {
-                    // For VC, each light sub-path is assigned to a particular eye
-                    // sub-path, as in traditional BPT. It is also possible to
-                    // connect to vertices from any light path, but MIS should
-                    // be revisited.
-                    const Vec2i range(
-                        (pathIdx == 0) ? 0 : mPathEnds[pathIdx-1],
-                        mPathEnds[pathIdx]);
-
-                    for(int i = range.x; i < range.y; i++)
-                    {
-                        const LightVertex &lightVertex = mLightVertices[i];
-
-                        if(lightVertex.mPathLength + 1 +
-                           cameraState.mPathLength < mMinPathLength)
-                            continue;
-
-                        // Light vertices are stored in increasing path length
-                        // order; once we go above the max path length, we can
-                        // skip the rest
-                        if(lightVertex.mPathLength + 1 +
-                           cameraState.mPathLength > mMaxPathLength)
-                            break;
-
-                        color += cameraState.mThroughput * lightVertex.mThroughput *
-                            ConnectVertices(lightVertex, bsdf, hitPoint, cameraState);
-                    }
-                }
-
-                ////////////////////////////////////////////////////////////////
-                // Vertex merging: Merge with light vertices
-                if(!bsdf.IsDelta() && mUseVM)
-                {
-                    RangeQuery query(*this, hitPoint, bsdf, cameraState);
-                    mHashGrid.Process(mLightVertices, query);
-                    color += cameraState.mThroughput * mVmNormalization * query.GetContrib();
-
-                    // PPM merges only at the first non-specular surface from camera
-                    if(mPpm) break;
-                }
-
-                if(!SampleScattering(bsdf, hitPoint, cameraState))
-                    break;
-            }
-
-            mFramebuffer.AddColor(screenSample, color);
-        }
+        if(!mLightTraceOnly)
+            TraceCameraPathBlock(uint(pathCount), uint(aIteration), mMaxPathLength, 1);
 
         mIterations++;
     }
 
-private:
+    //////////////////////////////////////////////////////////////////////////
+    // Light paths: control function and kernels. On GPU the kernels are separate
+    // shaders (wavefront) or parts of one shader (megakernel).
+    //////////////////////////////////////////////////////////////////////////
+
+    // All light paths; is executed on GPU in the generated class
+    virtual void TraceLightPathBlock(uint tid, uint aIteration, uint aMaxDepth, uint a_passNum)
+    {
+        #pragma omp parallel for
+        for(int pathIdx = 0; pathIdx < int(tid); pathIdx++)
+            TraceLightPath(uint(pathIdx), aIteration, aMaxDepth);
+    }
+
+    void TraceLightPath(uint tid, uint aIteration, uint aMaxDepth)
+    {
+        SubPathState lightState;
+        Rng          rng;
+        Ray          ray;
+        Isect        isect;
+
+        kernel_GenerateLightSample(tid, aIteration, &lightState, &rng);
+
+        //////////////////////////////////////////////////////////////////////////
+        // Trace light path
+        for(uint depth = 0; depth < aMaxDepth; depth++)
+        {
+            if(!kernel_TraceLightRay(tid, &lightState, &ray, &isect))
+                break;
+            if(!kernel_LightHit(tid, &ray, &isect, &lightState, &rng))
+                break;
+        }
+    }
+
+    //////////////////////////////////////////////////////////////////////////
+    // Camera paths
+    //////////////////////////////////////////////////////////////////////////
+
+    // All camera paths; is executed on GPU in the generated class
+    virtual void TraceCameraPathBlock(uint tid, uint aIteration, uint aMaxDepth, uint a_passNum)
+    {
+        #pragma omp parallel for
+        for(int pathIdx = 0; pathIdx < int(tid); pathIdx++)
+            TraceCameraPath(uint(pathIdx), aIteration, aMaxDepth);
+    }
+
+    void TraceCameraPath(uint tid, uint aIteration, uint aMaxDepth)
+    {
+        SubPathState cameraState;
+        Rng          rng;
+        Ray          ray;
+        Isect        isect;
+        Vec2f        screenSample;
+        Vec3f        color;
+
+        kernel_GenerateCameraSample(tid, aIteration, &cameraState, &rng, &screenSample, &color);
+
+        //////////////////////////////////////////////////////////////////////
+        // Trace camera path
+        for(uint depth = 0; depth < aMaxDepth; depth++)
+        {
+            if(!kernel_TraceCameraRay(tid, &cameraState, &ray, &isect, &color))
+                break;
+            if(!kernel_CameraHit(tid, &ray, &isect, &cameraState, &rng, &color))
+                break;
+        }
+
+        kernel_AddColor(tid, &screenSample, &color);
+    }
+
+    //////////////////////////////////////////////////////////////////////////
+    // Hash grid of light vertices (it was class HashGrid; vectors can not be members of
+    // structures on GPU, so the grid is a part of the renderer, building is done with kernels)
+    //////////////////////////////////////////////////////////////////////////
+
+    virtual void BuildHashGrid(uint aVertexCount, uint aCellCount)
+    {
+        kernel1D_GridBBox(aVertexCount);
+        kernel1D_ClearCells(aCellCount);
+
+        // set mCellEnds[x] to number of particles within x
+        kernel1D_CountCells(aVertexCount);
+
+        // run exclusive prefix sum to really get the cell starts
+        // mCellEnds[x] is now where the cell starts
+        std::exclusive_scan(mCellEnds.begin(), mCellEnds.end(), mCellEnds.begin(), 0);
+
+        // now mCellEnds[x] points to the index right after the last
+        // element of cell x
+        kernel1D_FillCells(aVertexCount);
+    }
+
+protected:
+
+    //////////////////////////////////////////////////////////////////////////
+    // Kernels of light paths
+    //////////////////////////////////////////////////////////////////////////
+
+    void kernel_GenerateLightSample(uint tid, uint aIteration, SubPathState* aLightState, Rng* aRng)
+    {
+        Rng rng = PathRng(tid, aIteration, 1);
+        SubPathState lightState;
+        GenerateLightSample(lightState, rng);
+
+        mLightVertexCount[tid] = 0;
+        *aLightState = lightState;
+        *aRng        = rng;
+    }
+
+    bool kernel_TraceLightRay(uint tid, const SubPathState* aLightState, Ray* aRay, Isect* aIsect)
+    {
+        const SubPathState lightState = *aLightState;
+
+        // Offset ray origin instead of setting tmin due to numeric
+        // issues in ray-sphere intersection. The isect.dist has to be
+        // extended by this EPS_RAY after hit point is determined
+        Ray ray(lightState.mOrigin + lightState.mDirection * EPS_RAY,
+            lightState.mDirection, 0);
+        Isect isect(1e36f);
+
+        if(!Intersect(ray, isect))
+            return false;
+
+        *aRay   = ray;
+        *aIsect = isect;
+        return true;
+
+    }
+
+    bool kernel_LightHit(uint tid, const Ray* aRay, const Isect* aIsect, SubPathState* aLightState, Rng* aRng)
+    {
+        Isect        isect      = *aIsect;
+        SubPathState lightState = *aLightState;
+        Rng          rng        = *aRng;
+
+        const bool next = LightHit(tid, *aRay, isect, lightState, rng);
+
+        *aLightState = lightState;
+        *aRng        = rng;
+        return next;
+    }
+
+    // Processes a hit point of a light path (the body of the light path loop of the original code)
+    bool LightHit(
+        uint         aPathIdx,
+        const Ray    &ray,
+        Isect        &isect,
+        SubPathState &lightState,
+        Rng          &rng)
+    {
+        const Vec3f hitPoint = ray.org + ray.dir * isect.dist;
+        isect.dist += EPS_RAY;
+
+        LightBSDF bsdf(ray, isect, GetMaterial(isect.matID), true);
+        if(!bsdf.IsValid())
+            return false;
+
+        // Update the MIS quantities before storing them at the vertex.
+        // These updates follow the initialization in GenerateLightSample() or
+        // SampleScattering(), and together implement equations [tech. rep. (31)-(33)]
+        // or [tech. rep. (34)-(36)], respectively.
+        {
+            // Infinite lights use MIS handled via solid angle integration,
+            // so do not divide by the distance for such lights [tech. rep. Section 5.1]
+            if(lightState.mPathLength > 1 || lightState.mIsFiniteLight == 1)
+                lightState.dVCM *= Mis(Sqr(isect.dist));
+
+            lightState.dVCM /= Mis(std::abs(bsdf.CosThetaFix()));
+            lightState.dVC  /= Mis(std::abs(bsdf.CosThetaFix()));
+            lightState.dVM  /= Mis(std::abs(bsdf.CosThetaFix()));
+        }
+
+        // Store vertex, unless BSDF is purely specular, which prevents
+        // vertex connections and merging
+        if(!bsdf.IsDelta() && (mUseVC || mUseVM))
+        {
+            LightVertex lightVertex;
+            lightVertex.mHitpoint   = hitPoint;
+            lightVertex.mThroughput = lightState.mThroughput;
+            lightVertex.mPathLength = lightState.mPathLength;
+            lightVertex.mBsdf       = bsdf;
+
+            lightVertex.dVCM = lightState.dVCM;
+            lightVertex.dVC  = lightState.dVC;
+            lightVertex.dVM  = lightState.dVM;
+
+            const uint vertexIdx = mLightVertexCount[aPathIdx]++;
+            mLightVertices[aPathIdx * mMaxLightVertices + vertexIdx] = lightVertex;
+        }
+
+        // Connect to camera, unless BSDF is purely specular
+        if(!bsdf.IsDelta() && (mUseVC || mLightTraceOnly))
+        {
+            if(lightState.mPathLength + 1 >= mMinPathLength)
+                ConnectToCamera(lightState, hitPoint, bsdf);
+        }
+
+        // Terminate if the path would become too long after scattering
+        if(lightState.mPathLength + 2 > mMaxPathLength)
+            return false;
+
+        // Continue random walk
+        if(!SampleScattering(bsdf, hitPoint, lightState, rng))
+            return false;
+
+        ++lightState.mPathLength;
+        return true;
+    }
+
+    //////////////////////////////////////////////////////////////////////////
+    // Kernels of camera paths
+    //////////////////////////////////////////////////////////////////////////
+
+    void kernel_GenerateCameraSample(uint tid, uint aIteration, SubPathState* aCameraState, Rng* aRng,
+                                     Vec2f* aScreenSample, Vec3f* aColor)
+    {
+        Rng rng = PathRng(tid, aIteration, 0);
+        SubPathState cameraState;
+        const Vec2f screenSample = GenerateCameraSample(int(tid), cameraState, rng);
+
+        *aCameraState  = cameraState;
+        *aRng          = rng;
+        *aScreenSample = screenSample;
+        *aColor        = Vec3f(0.f);
+    }
+
+    bool kernel_TraceCameraRay(uint tid, const SubPathState* aCameraState, Ray* aRay, Isect* aIsect, Vec3f* aColor)
+    {
+        const SubPathState cameraState = *aCameraState;
+        Ray   ray;
+        Isect isect;
+        Vec3f color = *aColor;
+
+        const bool hit = TraceCameraRay(cameraState, ray, isect, color);
+
+        *aRay   = ray;
+        *aIsect = isect;
+        *aColor = color;
+        return hit;
+    }
+
+    // Traces the ray of a camera path, adds radiance from environment if it is missed
+    bool TraceCameraRay(
+        const SubPathState &cameraState,
+        Ray                &ray,
+        Isect              &isect,
+        Vec3f              &color) const
+    {
+        // Offset ray origin instead of setting tmin due to numeric
+        // issues in ray-sphere intersection. The isect.dist has to be
+        // extended by this EPS_RAY after hit point is determined
+        ray = Ray(cameraState.mOrigin + cameraState.mDirection * EPS_RAY,
+            cameraState.mDirection, 0);
+
+        isect = Isect(1e36f);
+
+        // Get radiance from environment
+        if(!Intersect(ray, isect))
+        {
+            if(HasBackground())
+            {
+                if(cameraState.mPathLength >= mMinPathLength)
+                {
+                    color += cameraState.mThroughput *
+                        GetLightRadiance(GetLight(mBackgroundID), cameraState,
+                        Vec3f(0.f), ray.dir);
+                }
+            }
+
+            return false;
+        }
+
+        return true;
+
+    }
+
+    bool kernel_CameraHit(uint tid, const Ray* aRay, const Isect* aIsect, SubPathState* aCameraState, Rng* aRng, Vec3f* aColor)
+    {
+        Isect        isect       = *aIsect;
+        SubPathState cameraState = *aCameraState;
+        Rng          rng         = *aRng;
+        Vec3f        color       = *aColor;
+
+        const bool next = CameraHit(tid, *aRay, isect, cameraState, rng, color);
+
+        *aCameraState = cameraState;
+        *aRng         = rng;
+        *aColor       = color;
+        return next;
+    }
+
+    // Processes a hit point of a camera path (the body of the camera path loop of the original code)
+    bool CameraHit(
+        uint         aPathIdx,
+        const Ray    &ray,
+        Isect        &isect,
+        SubPathState &cameraState,
+        Rng          &rng,
+        Vec3f        &color)
+    {
+        const Vec3f hitPoint = ray.org + ray.dir * isect.dist;
+        isect.dist += EPS_RAY;
+
+        CameraBSDF bsdf(ray, isect, GetMaterial(isect.matID), false);
+        if(!bsdf.IsValid())
+            return false;
+
+        // Update the MIS quantities, following the initialization in
+        // GenerateLightSample() or SampleScattering(). Implement equations
+        // [tech. rep. (31)-(33)] or [tech. rep. (34)-(36)], respectively.
+        {
+            cameraState.dVCM *= Mis(Sqr(isect.dist));
+            cameraState.dVCM /= Mis(std::abs(bsdf.CosThetaFix()));
+            cameraState.dVC  /= Mis(std::abs(bsdf.CosThetaFix()));
+            cameraState.dVM  /= Mis(std::abs(bsdf.CosThetaFix()));
+        }
+
+        // Light source has been hit; terminate afterwards, since
+        // our light sources do not have reflective properties
+        if(isect.lightID >= 0)
+        {
+            const AbstractLight light = GetLight(isect.lightID);
+        
+            if(cameraState.mPathLength >= mMinPathLength)
+            {
+                color += cameraState.mThroughput *
+                    GetLightRadiance(light, cameraState, hitPoint, ray.dir);
+            }
+            
+            return false;
+        }
+
+        // Terminate if eye sub-path is too long for connections or merging
+        if(cameraState.mPathLength >= mMaxPathLength)
+            return false;
+
+        ////////////////////////////////////////////////////////////////
+        // Vertex connection: Connect to a light source
+        if(!bsdf.IsDelta() && mUseVC)
+        {
+            if(cameraState.mPathLength + 1>= mMinPathLength)
+            {
+                color += cameraState.mThroughput *
+                    DirectIllumination(cameraState, hitPoint, bsdf, rng);
+            }
+        }
+
+        ////////////////////////////////////////////////////////////////
+        // Vertex connection: Connect to light vertices
+        if(!bsdf.IsDelta() && mUseVC)
+        {
+            // For VC, each light sub-path is assigned to a particular eye
+            // sub-path, as in traditional BPT. It is also possible to
+            // connect to vertices from any light path, but MIS should
+            // be revisited.
+            const Vec2i range(
+                aPathIdx * mMaxLightVertices,
+                aPathIdx * mMaxLightVertices + mLightVertexCount[aPathIdx]);
+
+            for(int i = range.x; i < range.y; i++)
+            {
+                const LightVertex &lightVertex = mLightVertices[i];
+
+                if(lightVertex.mPathLength + 1 +
+                   cameraState.mPathLength < mMinPathLength)
+                    continue;
+
+                // Light vertices are stored in increasing path length
+                // order; once we go above the max path length, we can
+                // skip the rest
+                if(lightVertex.mPathLength + 1 +
+                   cameraState.mPathLength > mMaxPathLength)
+                    break;
+
+                color += cameraState.mThroughput * lightVertex.mThroughput *
+                    ConnectVertices(lightVertex, bsdf, hitPoint, cameraState);
+            }
+        }
+
+        ////////////////////////////////////////////////////////////////
+        // Vertex merging: Merge with light vertices
+        if(!bsdf.IsDelta() && mUseVM)
+        {
+            const Vec3f contrib = MergeWithLightVertices(hitPoint, bsdf, cameraState);
+            color += cameraState.mThroughput * mVmNormalization * contrib;
+
+            // PPM merges only at the first non-specular surface from camera
+            if(mPpm) return false;
+        }
+
+        if(!SampleScattering(bsdf, hitPoint, cameraState, rng))
+            return false;
+
+        ++cameraState.mPathLength;
+        return true;
+    }
+
+    void kernel_AddColor(uint tid, const Vec2f* aScreenSample, const Vec3f* aColor)
+    {
+        AddColor(*aScreenSample, *aColor);
+    }
+
+    //////////////////////////////////////////////////////////////////////////
+    // Hash grid kernels
+    //////////////////////////////////////////////////////////////////////////
+
+    // Light vertex slots which are used by light paths of the current iteration
+    bool IsLightVertexValid(uint aIndex) const
+    {
+        return (aIndex % mMaxLightVertices) < mLightVertexCount[aIndex / mMaxLightVertices];
+    }
+
+    void kernel1D_GridBBox(uint aVertexCount)
+    {
+        mBBoxMin = LiteMath::float4( 1e36f);
+        mBBoxMax = LiteMath::float4(-1e36f);
+
+        for(uint i = 0; i < aVertexCount; i++)
+        {
+            if(IsLightVertexValid(i))
+            {
+                const LiteMath::float4 pos = LiteMath::to_float4(mLightVertices[i].GetPosition(), 0.f);
+                mBBoxMin = LiteMath::min(mBBoxMin, pos);
+                mBBoxMax = LiteMath::max(mBBoxMax, pos);
+            }
+        }
+    }
+
+    void kernel1D_ClearCells(uint aCellCount)
+    {
+        #pragma omp parallel for
+        for(int i = 0; i < int(aCellCount); i++)
+            mCellEnds[i] = 0;
+    }
+
+    void kernel1D_CountCells(uint aVertexCount)
+    {
+        #pragma omp parallel for
+        for(int i = 0; i < int(aVertexCount); i++)
+        {
+            if(IsLightVertexValid(uint(i)))
+            {
+                const Vec3f &pos = mLightVertices[i].GetPosition();
+                InterlockedAdd(mCellEnds[GetCellIndex(pos)], 1);
+            }
+        }
+    }
+
+    void kernel1D_FillCells(uint aVertexCount)
+    {
+        #pragma omp parallel for
+        for(int i = 0; i < int(aVertexCount); i++)
+        {
+            if(IsLightVertexValid(uint(i)))
+            {
+                const Vec3f &pos = mLightVertices[i].GetPosition();
+                int targetIdx = 0;
+                InterlockedAdd(mCellEnds[GetCellIndex(pos)], 1, targetIdx);
+                mIndices[targetIdx] = i;
+            }
+        }
+    }
+
+    // Finds light vertices within radius around the camera hit point and merges them
+    // (it was HashGrid::Process with RangeQuery)
+    Vec3f MergeWithLightVertices(
+        const Vec3f        &aCameraPosition,
+        const CameraBSDF   &aCameraBsdf,
+        const SubPathState &aCameraState) const
+    {
+        const Vec3f queryPos = aCameraPosition;
+        Vec3f contrib(0.f);
+
+        const Vec3f distMin = queryPos - LiteMath::to_float3(mBBoxMin);
+        const Vec3f distMax = LiteMath::to_float3(mBBoxMax) - queryPos;
+        for(int i=0; i<3; i++)
+        {
+            if(distMin[i] < 0.f) return contrib;
+            if(distMax[i] < 0.f) return contrib;
+        }
+
+        const Vec3f cellPt = mInvCellSize * distMin;
+        const Vec3f coordF(
+            std::floor(cellPt.x),
+            std::floor(cellPt.y),
+            std::floor(cellPt.z));
+
+        const int  px = int(coordF.x);
+        const int  py = int(coordF.y);
+        const int  pz = int(coordF.z);
+
+        const Vec3f fractCoord = cellPt - coordF;
+
+        const int  pxo = px + (fractCoord.x < 0.5f ? -1 : +1);
+        const int  pyo = py + (fractCoord.y < 0.5f ? -1 : +1);
+        const int  pzo = pz + (fractCoord.z < 0.5f ? -1 : +1);
+
+        for(int j=0; j<8; j++)
+        {
+            Vec2i activeRange;
+            switch(j)
+            {
+            case 0: activeRange = GetCellRange(GetCellIndex(Vec3i(px , py , pz ))); break;
+            case 1: activeRange = GetCellRange(GetCellIndex(Vec3i(px , py , pzo))); break;
+            case 2: activeRange = GetCellRange(GetCellIndex(Vec3i(px , pyo, pz ))); break;
+            case 3: activeRange = GetCellRange(GetCellIndex(Vec3i(px , pyo, pzo))); break;
+            case 4: activeRange = GetCellRange(GetCellIndex(Vec3i(pxo, py , pz ))); break;
+            case 5: activeRange = GetCellRange(GetCellIndex(Vec3i(pxo, py , pzo))); break;
+            case 6: activeRange = GetCellRange(GetCellIndex(Vec3i(pxo, pyo, pz ))); break;
+            case 7: activeRange = GetCellRange(GetCellIndex(Vec3i(pxo, pyo, pzo))); break;
+            }
+
+            for(; activeRange.x < activeRange.y; activeRange.x++)
+            {
+                const int particleIndex   = mIndices[activeRange.x];
+                const LightVertex &particle = mLightVertices[particleIndex];
+
+                const float distSqr =
+                    LenSqr(queryPos - particle.GetPosition());
+
+                if(distSqr <= mRadiusSqr)
+                    contrib += MergeVertex(particle, aCameraBsdf, aCameraState);
+            }
+        }
+
+        return contrib;
+    }
+
+    Vec2i GetCellRange(int aCellIndex) const
+    {
+        if(aCellIndex == 0) return Vec2i(0, mCellEnds[0]);
+        return Vec2i(mCellEnds[aCellIndex-1], mCellEnds[aCellIndex]);
+    }
+
+    int GetCellIndex(const Vec3i &aCoord) const
+    {
+        uint x = uint(aCoord.x);
+        uint y = uint(aCoord.y);
+        uint z = uint(aCoord.z);
+
+        return int(((x * 73856093) ^ (y * 19349663) ^
+            (z * 83492791)) % uint(mCellEnds.size()));
+    }
+
+    int GetCellIndex(const Vec3f &aPoint) const
+    {
+        const Vec3f distMin = aPoint - LiteMath::to_float3(mBBoxMin);
+
+        const Vec3f coordF(
+            std::floor(mInvCellSize * distMin.x),
+            std::floor(mInvCellSize * distMin.y),
+            std::floor(mInvCellSize * distMin.z));
+
+        const Vec3i coordI  = Vec3i(int(coordF.x), int(coordF.y), int(coordF.z));
+
+        return GetCellIndex(coordI);
+    }
+
 
     // Mis power, we use balance heuristic
     float Mis(float aPdf) const
@@ -563,9 +902,10 @@ private:
     // Generates new camera sample given a pixel index
     Vec2f GenerateCameraSample(
         const int    aPixelIndex,
-        SubPathState &oCameraState)
+        SubPathState &oCameraState,
+        Rng          &aRng)
     {
-        const Camera &camera = mScene.mCamera;
+        const Camera &camera = mCamera;
         const int resX = int(camera.mResolution.x);
 
         // Determine pixel (x, y)
@@ -573,7 +913,7 @@ private:
         const int y = aPixelIndex / resX;
 
         // Jitter pixel position
-        const Vec2f sample = Vec2f(float(x), float(y)) + mRng.GetVec2f();
+        const Vec2f sample = Vec2f(float(x), float(y)) + aRng.GetVec2f();
 
         // Generate ray
         const Ray primaryRay = camera.GenerateRay(sample);
@@ -615,17 +955,17 @@ private:
     // For Area lights:
     //    Has to be called AFTER updating the MIS quantities.
     Vec3f GetLightRadiance(
-        const AbstractLight *aLight,
+        const AbstractLight &aLight,
         const SubPathState  &aCameraState,
         const Vec3f         &aHitpoint,
         const Vec3f         &aRayDirection) const
     {
         // We sample lights uniformly
-        const int   lightCount    = mScene.GetLightCount();
+        const int   lightCount    = GetLightCount();
         const float lightPickProb = 1.f / lightCount;
 
         float directPdfA, emissionPdfW;
-        const Vec3f radiance = aLight->GetRadiance(mScene.mSceneSphere,
+        const Vec3f radiance = aLight.GetRadiance(mSceneSphere,
             aRayDirection, aHitpoint, &directPdfA, &emissionPdfW);
 
         if(IsZero(radiance))
@@ -663,21 +1003,22 @@ private:
     Vec3f DirectIllumination(
         const SubPathState &aCameraState,
         const Vec3f        &aHitpoint,
-        const CameraBSDF   &aBsdf)
+        const CameraBSDF   &aBsdf,
+        Rng                &aRng) const
     {
         // We sample lights uniformly
-        const int   lightCount    = mScene.GetLightCount();
+        const int   lightCount    = GetLightCount();
         const float lightPickProb = 1.f / lightCount;
 
-        const int   lightID       = int(mRng.GetFloat() * lightCount);
-        const Vec2f rndPosSamples = mRng.GetVec2f();
+        const int   lightID       = int(aRng.GetFloat() * lightCount);
+        const Vec2f rndPosSamples = aRng.GetVec2f();
 
-        const AbstractLight *light = mScene.GetLightPtr(lightID);
+        const AbstractLight light = GetLight(lightID);
 
         Vec3f directionToLight;
         float distance;
         float directPdfW, emissionPdfW, cosAtLight;
-        const Vec3f radiance = light->Illuminate(mScene.mSceneSphere, aHitpoint,
+        const Vec3f radiance = light.Illuminate(mSceneSphere, aHitpoint,
             rndPosSamples, directionToLight, distance, directPdfW,
             &emissionPdfW, &cosAtLight);
 
@@ -686,7 +1027,7 @@ private:
             return Vec3f(0.f);
 
         float bsdfDirPdfW, bsdfRevPdfW, cosToLight;
-        const Vec3f bsdfFactor = aBsdf.Evaluate(mScene,
+        const Vec3f bsdfFactor = aBsdf.Evaluate(
             directionToLight, cosToLight, &bsdfDirPdfW, &bsdfRevPdfW);
 
         if(IsZero(bsdfFactor))
@@ -696,7 +1037,7 @@ private:
         
         // If the light is delta light, we can never hit it
         // by BSDF sampling, so the probability of this path is 0
-        bsdfDirPdfW *= light->IsDelta() ? 0.f : continuationProbability;
+        bsdfDirPdfW *= light.IsDelta() ? 0.f : continuationProbability;
 
         bsdfRevPdfW *= continuationProbability;
 
@@ -731,7 +1072,7 @@ private:
         const Vec3f contrib =
             (misWeight * cosToLight / (lightPickProb * directPdfW)) * (radiance * bsdfFactor);
 
-        if(IsZero(contrib) || mScene.Occluded(aHitpoint, directionToLight, distance))
+        if(IsZero(contrib) || Occluded(aHitpoint, directionToLight, distance))
             return Vec3f(0.f);
 
         return contrib;
@@ -755,7 +1096,7 @@ private:
         // Evaluate BSDF at camera vertex
         float cosCamera, cameraBsdfDirPdfW, cameraBsdfRevPdfW;
         const Vec3f cameraBsdfFactor = aCameraBsdf.Evaluate(
-            mScene, direction, cosCamera, &cameraBsdfDirPdfW,
+            direction, cosCamera, &cameraBsdfDirPdfW,
             &cameraBsdfRevPdfW);
 
         if(IsZero(cameraBsdfFactor))
@@ -769,7 +1110,7 @@ private:
         // Evaluate BSDF at light vertex
         float cosLight, lightBsdfDirPdfW, lightBsdfRevPdfW;
         const Vec3f lightBsdfFactor = aLightVertex.mBsdf.Evaluate(
-            mScene, -direction, cosLight, &lightBsdfDirPdfW,
+            -direction, cosLight, &lightBsdfDirPdfW,
             &lightBsdfRevPdfW);
 
         if(IsZero(lightBsdfFactor))
@@ -802,7 +1143,7 @@ private:
 
         const Vec3f contrib = (misWeight * geometryTerm) * cameraBsdfFactor * lightBsdfFactor;
 
-        if(IsZero(contrib) || mScene.Occluded(aCameraHitpoint, direction, distance))
+        if(IsZero(contrib) || Occluded(aCameraHitpoint, direction, distance))
             return Vec3f(0.f);
 
         return contrib;
@@ -813,20 +1154,20 @@ private:
     //////////////////////////////////////////////////////////////////////////
 
     // Samples light emission
-    void GenerateLightSample(SubPathState &oLightState)
+    void GenerateLightSample(SubPathState &oLightState, Rng &aRng) const
     {
         // We sample lights uniformly
-        const int   lightCount    = mScene.GetLightCount();
+        const int   lightCount    = GetLightCount();
         const float lightPickProb = 1.f / lightCount;
 
-        const int   lightID       = int(mRng.GetFloat() * lightCount);
-        const Vec2f rndDirSamples = mRng.GetVec2f();
-        const Vec2f rndPosSamples = mRng.GetVec2f();
+        const int   lightID       = int(aRng.GetFloat() * lightCount);
+        const Vec2f rndDirSamples = aRng.GetVec2f();
+        const Vec2f rndPosSamples = aRng.GetVec2f();
 
-        const AbstractLight *light = mScene.GetLightPtr(lightID);
+        const AbstractLight light = GetLight(lightID);
 
         float emissionPdfW, directPdfA, cosLight;
-        oLightState.mThroughput = light->Emit(mScene.mSceneSphere, rndDirSamples, rndPosSamples,
+        oLightState.mThroughput = light.Emit(mSceneSphere, rndDirSamples, rndPosSamples,
             oLightState.mOrigin, oLightState.mDirection,
             emissionPdfW, &directPdfA, &cosLight);
 
@@ -835,7 +1176,7 @@ private:
 
         oLightState.mThroughput    /= emissionPdfW;
         oLightState.mPathLength    = 1;
-        oLightState.mIsFiniteLight = light->IsFinite() ? 1 : 0;
+        oLightState.mIsFiniteLight = light.IsFinite() ? 1 : 0;
 
         // Light sub-path MIS quantities. Implements [tech. rep. (31)-(33)] partially.
         // The evaluation is completed after tracing the emission ray in the light sub-path loop.
@@ -843,9 +1184,9 @@ private:
         {
             oLightState.dVCM = Mis(directPdfA / emissionPdfW);
 
-            if(!light->IsDelta())
+            if(!light.IsDelta())
             {
-                const float usedCosLight = light->IsFinite() ? cosLight : 1.f;
+                const float usedCosLight = light.IsFinite() ? cosLight : 1.f;
                 oLightState.dVC = Mis(usedCosLight / emissionPdfW);
             }
             else
@@ -864,7 +1205,7 @@ private:
         const Vec3f        &aHitpoint,
         const LightBSDF    &aBsdf)
     {
-        const Camera &camera    = mScene.mCamera;
+        const Camera &camera    = mCamera;
         Vec3f directionToCamera = camera.mPosition - aHitpoint;
 
         // Check point is in front of camera
@@ -883,7 +1224,7 @@ private:
 
         // Get the BSDF
         float cosToCamera, bsdfDirPdfW, bsdfRevPdfW;
-        const Vec3f bsdfFactor = aBsdf.Evaluate(mScene,
+        const Vec3f bsdfFactor = aBsdf.Evaluate(
             directionToCamera, cosToCamera, &bsdfDirPdfW, &bsdfRevPdfW);
 
         if(IsZero(bsdfFactor))
@@ -925,27 +1266,27 @@ private:
 
         if(!IsZero(contrib))
         {
-            if(mScene.Occluded(aHitpoint, directionToCamera, distance))
+            if(Occluded(aHitpoint, directionToCamera, distance))
                 return;
 
-            mFramebuffer.AddColor(imagePos, contrib);
+            AddColor(imagePos, contrib);
         }
     }
 
     // Samples a scattering direction camera/light sample according to BSDF.
     // Returns false for termination
-    template<bool tLightSample>
     bool SampleScattering(
-        const BSDF<tLightSample> &aBsdf,
-        const Vec3f              &aHitPoint,
-        SubPathState             &aoState)
+        const BSDF         &aBsdf,
+        const Vec3f        &aHitPoint,
+        SubPathState       &aoState,
+        Rng                &aRng) const
     {
         // x,y for direction, z for component. No rescaling happens
-        Vec3f rndTriplet  = mRng.GetVec3f();
+        Vec3f rndTriplet  = aRng.GetVec3f();
         float bsdfDirPdfW, cosThetaOut;
         uint  sampledEvent;
 
-        Vec3f bsdfFactor = aBsdf.Sample(mScene, rndTriplet, aoState.mDirection,
+        Vec3f bsdfFactor = aBsdf.Sample(rndTriplet, aoState.mDirection,
             bsdfDirPdfW, cosThetaOut, &sampledEvent);
 
         if(IsZero(bsdfFactor))
@@ -957,11 +1298,11 @@ private:
         // we evaluate the pdf
         float bsdfRevPdfW = bsdfDirPdfW;
         if((sampledEvent & LightBSDF::kSpecular) == 0)
-            bsdfRevPdfW = aBsdf.Pdf(mScene, aoState.mDirection, true);
+            bsdfRevPdfW = aBsdf.Pdf(aoState.mDirection, true);
 
         // Russian roulette
         const float contProb = aBsdf.ContinuationProb();
-        if(mRng.GetFloat() > contProb)
+        if(aRng.GetFloat() > contProb)
             return false;
 
         bsdfDirPdfW *= contProb;
@@ -977,7 +1318,9 @@ private:
             aoState.dVCM = 0.f;
             //aoState.dVC *= Mis(cosThetaOut / bsdfDirPdfW) * Mis(bsdfRevPdfW);
             //aoState.dVM *= Mis(cosThetaOut / bsdfDirPdfW) * Mis(bsdfRevPdfW);
+#ifndef KERNEL_SLICER
             assert(bsdfDirPdfW == bsdfRevPdfW);
+#endif
             aoState.dVC *= Mis(cosThetaOut);
             aoState.dVM *= Mis(cosThetaOut);
 
@@ -1020,14 +1363,21 @@ private:
     float mLightSubPathCount; // Number of light sub-paths
     float mVmNormalization;   // 1 / (Pi * radius^2 * light_path_count)
 
-    std::vector<LightVertex> mLightVertices; //!< Stored light vertices
+    // Light vertices of path [x] are stored in slots [x*mMaxLightVertices, x*mMaxLightVertices + mLightVertexCount[x])
+    uint                     mMaxLightVertices;
+    std::vector<LightVertex> mLightVertices;    //!< Stored light vertices
+    std::vector<uint>        mLightVertexCount; //!< Number of light vertices of each light path
 
-    // For light path belonging to pixel index [x] it stores
-    // where it's light vertices end (begin is at [x-1])
-    std::vector<int> mPathEnds;
-    HashGrid         mHashGrid;
+    // Hash grid
+    LiteMath::float4 mBBoxMin;
+    LiteMath::float4 mBBoxMax;
+    std::vector<int> mIndices;
+    std::vector<int> mCellEnds;
 
-    Rng              mRng;
+    float mRadius;
+    float mRadiusSqr;
+    float mCellSize;
+    float mInvCellSize;
 };
 
 #endif //__VERTEXCM_H__

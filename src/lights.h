@@ -28,6 +28,8 @@
 #include <vector>
 #include <cmath>
 #include "math.h"
+#include "frame.h"
+#include "utils.h"
 
 struct SceneSphere
 {
@@ -39,79 +41,11 @@ struct SceneSphere
     float mInvSceneRadiusSqr;
 };
 
-class AbstractLight
-{
-public:
-
-    virtual ~AbstractLight()
-    {}
-
-    /* \brief Illuminates a given point in the scene.
-     *
-     * Given a point and two random samples (e.g., for position on area lights),
-     * this method returns direction from point to light, distance,
-     * pdf of having chosen this direction (e.g., 1 / area).
-     * Optionally also returns pdf of emitting particle in this direction,
-     * and cosine from lights normal (helps with PDF of hitting the light,
-     * but set to 1 for point lights).
-     *
-     * Returns radiance.
-     */
-    virtual Vec3f Illuminate(
-        const SceneSphere &aSceneSphere,
-        const Vec3f       &aReceivingPosition,
-        const Vec2f       &aRndTuple,
-        Vec3f             &oDirectionToLight,
-        float             &oDistance,
-        float             &oDirectPdfW,
-        float             *oEmissionPdfW = NULL,
-        float             *oCosAtLight = NULL) const = 0;
-
-    /* \brief Emits particle from the light.
-     *
-     * Given two sets of random numbers (e.g., position and direction on area light),
-     * this method generates a position and direction for light particle, along
-     * with the pdf.
-     *
-     * Can also supply pdf (w.r.t. area) of choosing this position when calling
-     * Illuminate. Also provides cosine on the light (this is 1 for point lights etc.).
-     *
-     * Returns "energy" that particle carries
-     */
-    virtual Vec3f Emit(
-        const SceneSphere &aSceneSphere,
-        const Vec2f       &aDirRndTuple,
-        const Vec2f       &aPosRndTuple,
-        Vec3f             &oPosition,
-        Vec3f             &oDirection,
-        float             &oEmissionPdfW,
-        float             *oDirectPdfA,
-        float             *oCosThetaLight) const = 0;
-
-    /* \brief Returns radiance for ray randomly hitting the light
-     *
-     * Given ray direction and hitpoint, it returns radiance.
-     * Can also provide area pdf of sampling hitpoint in Illuminate,
-     * and of emitting particle along the ray (in opposite direction).
-     */
-    virtual Vec3f GetRadiance(
-        const SceneSphere &aSceneSphere,
-        const Vec3f       &aRayDirection,
-        const Vec3f       &aHitPoint,
-        float             *oDirectPdfA = NULL,
-        float             *oEmissionPdfW = NULL) const = 0;
-
-    // Whether the light has a finite extent (area, point) or not (directional, env. map)
-    virtual bool IsFinite() const = 0;
-
-    // Whether the light has delta function (point, directional) or not (area)
-    virtual bool IsDelta() const = 0;
-};
-
 //////////////////////////////////////////////////////////////////////////
-class AreaLight : public AbstractLight
+struct AreaLight
 {
-public:
+    AreaLight() {}
+
 
     AreaLight(
         const Vec3f &aP0,
@@ -128,7 +62,7 @@ public:
         mFrame.SetFromZ(normal);
     }
 
-    virtual Vec3f Illuminate(
+    Vec3f Illuminate(
         const SceneSphere &/*aSceneSphere*/,
         const Vec3f       &aReceivingPosition,
         const Vec2f       &aRndTuple,
@@ -165,7 +99,7 @@ public:
         return mIntensity;
     }
 
-    virtual Vec3f Emit(
+    Vec3f Emit(
         const SceneSphere &/*aSceneSphere*/,
         const Vec2f       &aDirRndTuple,
         const Vec2f       &aPosRndTuple,
@@ -195,7 +129,7 @@ public:
         return mIntensity * localDirOut.z;
     }
 
-    virtual Vec3f GetRadiance(
+    Vec3f GetRadiance(
         const SceneSphere &/*aSceneSphere*/,
         const Vec3f       &aRayDirection,
         const Vec3f       &aHitPoint,
@@ -219,10 +153,10 @@ public:
         return mIntensity;
     }
     // Whether the light has a finite extent (area, point) or not (directional, env. map)
-    virtual bool IsFinite() const { return true; }
+    bool IsFinite() const { return true; }
 
     // Whether the light has delta function (point, directional) or not (area)
-    virtual bool IsDelta() const { return false; }
+    bool IsDelta() const { return false; }
 
 public:
 
@@ -233,15 +167,16 @@ public:
 };
 
 //////////////////////////////////////////////////////////////////////////
-class DirectionalLight : public AbstractLight
+struct DirectionalLight
 {
-public:
+    DirectionalLight() {}
+
     DirectionalLight(const Vec3f& aDirection)
     {
         mFrame.SetFromZ(aDirection);
     }
 
-    virtual Vec3f Illuminate(
+    Vec3f Illuminate(
         const SceneSphere &aSceneSphere,
         const Vec3f       &/*aReceivingPosition*/,
         const Vec2f       &/*aRndTuple*/,
@@ -264,7 +199,7 @@ public:
         return mIntensity;
     }
 
-    virtual Vec3f Emit(
+    Vec3f Emit(
         const SceneSphere &aSceneSphere,
         const Vec2f       &/*aDirRndTuple*/,
         const Vec2f       &aPosRndTuple,
@@ -293,7 +228,7 @@ public:
         return mIntensity;
     }
 
-    virtual Vec3f GetRadiance(
+    Vec3f GetRadiance(
         const SceneSphere &/*aSceneSphere*/,
         const Vec3f       &/*aRayDirection*/,
         const Vec3f       &/*aHitPoint*/,
@@ -304,10 +239,10 @@ public:
     }
 
     // Whether the light has a finite extent (area, point) or not (directional, env. map)
-    virtual bool IsFinite() const { return false; }
+    bool IsFinite() const { return false; }
     
     // Whether the light has delta function (point, directional) or not (area)
-    virtual bool IsDelta() const  { return true; }
+    bool IsDelta() const  { return true; }
 
 public:
 
@@ -317,16 +252,17 @@ public:
 
 
 //////////////////////////////////////////////////////////////////////////
-class PointLight : public AbstractLight
+struct PointLight
 {
-public:
+    PointLight() {}
+
 
     PointLight(const Vec3f& aPosition)
     {
         mPosition = aPosition;
     }
 
-    virtual Vec3f Illuminate(
+    Vec3f Illuminate(
         const SceneSphere &/*aSceneSphere*/,
         const Vec3f       &aReceivingPosition,
         const Vec2f       &aRndTuple,
@@ -351,7 +287,7 @@ public:
         return mIntensity;
     }
 
-    virtual Vec3f Emit(
+    Vec3f Emit(
         const SceneSphere &/*aSceneSphere*/,
         const Vec2f       &aDirRndTuple,
         const Vec2f       &/*aPosRndTuple*/,
@@ -374,7 +310,7 @@ public:
         return mIntensity;
     }
 
-    virtual Vec3f GetRadiance(
+    Vec3f GetRadiance(
         const SceneSphere &/*aSceneSphere*/,
         const Vec3f       &/*aRayDirection*/,
         const Vec3f       &/*aHitPoint*/,
@@ -385,10 +321,10 @@ public:
     }
     
     // Whether the light has a finite extent (area, point) or not (directional, env. map)
-    virtual bool IsFinite() const { return true; }
+    bool IsFinite() const { return true; }
     
     // Whether the light has delta function (point, directional) or not (area)
-    virtual bool IsDelta() const  { return true; }
+    bool IsDelta() const  { return true; }
 
 public:
 
@@ -398,16 +334,15 @@ public:
 
 
 //////////////////////////////////////////////////////////////////////////
-class BackgroundLight : public AbstractLight
+struct BackgroundLight
 {
-public:
     BackgroundLight()
     {
         mBackgroundColor = Vec3f(135, 206, 250) / Vec3f(255.f);
         mScale = 1.f;
     }
 
-    virtual Vec3f Illuminate(
+    Vec3f Illuminate(
         const SceneSphere &aSceneSphere,
         const Vec3f       &aReceivingPosition,
         const Vec2f       &aRndTuple,
@@ -435,7 +370,7 @@ public:
         return radiance;
     }
 
-    virtual Vec3f Emit(
+    Vec3f Emit(
         const SceneSphere &aSceneSphere,
         const Vec2f       &aDirRndTuple,
         const Vec2f       &aPosRndTuple,
@@ -477,7 +412,7 @@ public:
         return radiance;
     }
 
-    virtual Vec3f GetRadiance(
+    Vec3f GetRadiance(
         const SceneSphere &aSceneSphere,
         const Vec3f       &/*aRayDirection*/,
         const Vec3f       &/*aHitPoint*/,
@@ -502,14 +437,128 @@ public:
     }
 
     // Whether the light has a finite extent (area, point) or not (directional, env. map)
-    virtual bool IsFinite() const { return false; }
+    bool IsFinite() const { return false; }
     
     // Whether the light has delta function (point, directional) or not (area)
-    virtual bool IsDelta() const  { return false; }
+    bool IsDelta() const  { return false; }
 
 public:
 
     Vec3f mBackgroundColor;
     float mScale;
 };
+//////////////////////////////////////////////////////////////////////////
+// Light of any type. Virtual functions can not be used in shaders, so all
+// light types are stored in one structure and selected with 'switch'.
+enum LightType
+{
+    kAreaLight        = 0,
+    kDirectionalLight = 1,
+    kPointLight       = 2,
+    kBackgroundLight  = 3
+};
+
+struct AbstractLight
+{
+    AbstractLight() : mType(kAreaLight) {}
+    AbstractLight(const AreaLight        &aLight) : mType(kAreaLight),        mArea(aLight)        {}
+    AbstractLight(const DirectionalLight &aLight) : mType(kDirectionalLight), mDirectional(aLight) {}
+    AbstractLight(const PointLight       &aLight) : mType(kPointLight),       mPoint(aLight)       {}
+    AbstractLight(const BackgroundLight  &aLight) : mType(kBackgroundLight),  mBackground(aLight)  {}
+
+    /* \brief Illuminates a given point in the scene.
+     *
+     * Given a point and two random samples (e.g., for position on area lights),
+     * this method returns direction from point to light, distance,
+     * pdf of having chosen this direction (e.g., 1 / area).
+     * Optionally also returns pdf of emitting particle in this direction,
+     * and cosine from lights normal (helps with PDF of hitting the light,
+     * but set to 1 for point lights).
+     *
+     * Returns radiance.
+     */
+    Vec3f Illuminate(
+        const SceneSphere &aSceneSphere,
+        const Vec3f       &aReceivingPosition,
+        const Vec2f       &aRndTuple,
+        Vec3f             &oDirectionToLight,
+        float             &oDistance,
+        float             &oDirectPdfW,
+        float             *oEmissionPdfW = NULL,
+        float             *oCosAtLight = NULL) const
+    {
+        switch(mType)
+        {
+        case kAreaLight:        return mArea.Illuminate(aSceneSphere, aReceivingPosition, aRndTuple, oDirectionToLight, oDistance, oDirectPdfW, oEmissionPdfW, oCosAtLight);
+        case kDirectionalLight: return mDirectional.Illuminate(aSceneSphere, aReceivingPosition, aRndTuple, oDirectionToLight, oDistance, oDirectPdfW, oEmissionPdfW, oCosAtLight);
+        case kPointLight:       return mPoint.Illuminate(aSceneSphere, aReceivingPosition, aRndTuple, oDirectionToLight, oDistance, oDirectPdfW, oEmissionPdfW, oCosAtLight);
+        default:                return mBackground.Illuminate(aSceneSphere, aReceivingPosition, aRndTuple, oDirectionToLight, oDistance, oDirectPdfW, oEmissionPdfW, oCosAtLight);
+        }
+    }
+
+    /* \brief Emits particle from the light.
+     *
+     * Given two sets of random numbers (e.g., position and direction on area light),
+     * this method generates a position and direction for light particle, along
+     * with the pdf.
+     *
+     * Can also supply pdf (w.r.t. area) of choosing this position when calling
+     * Illuminate. Also provides cosine on the light (this is 1 for point lights etc.).
+     *
+     * Returns "energy" that particle carries
+     */
+    Vec3f Emit(
+        const SceneSphere &aSceneSphere,
+        const Vec2f       &aDirRndTuple,
+        const Vec2f       &aPosRndTuple,
+        Vec3f             &oPosition,
+        Vec3f             &oDirection,
+        float             &oEmissionPdfW,
+        float             *oDirectPdfA,
+        float             *oCosThetaLight) const
+    {
+        switch(mType)
+        {
+        case kAreaLight:        return mArea.Emit(aSceneSphere, aDirRndTuple, aPosRndTuple, oPosition, oDirection, oEmissionPdfW, oDirectPdfA, oCosThetaLight);
+        case kDirectionalLight: return mDirectional.Emit(aSceneSphere, aDirRndTuple, aPosRndTuple, oPosition, oDirection, oEmissionPdfW, oDirectPdfA, oCosThetaLight);
+        case kPointLight:       return mPoint.Emit(aSceneSphere, aDirRndTuple, aPosRndTuple, oPosition, oDirection, oEmissionPdfW, oDirectPdfA, oCosThetaLight);
+        default:                return mBackground.Emit(aSceneSphere, aDirRndTuple, aPosRndTuple, oPosition, oDirection, oEmissionPdfW, oDirectPdfA, oCosThetaLight);
+        }
+    }
+
+    /* \brief Returns radiance for ray randomly hitting the light
+     *
+     * Given ray direction and hitpoint, it returns radiance.
+     * Can also provide area pdf of sampling hitpoint in Illuminate,
+     * and of emitting particle along the ray (in opposite direction).
+     */
+    Vec3f GetRadiance(
+        const SceneSphere &aSceneSphere,
+        const Vec3f       &aRayDirection,
+        const Vec3f       &aHitPoint,
+        float             *oDirectPdfA = NULL,
+        float             *oEmissionPdfW = NULL) const
+    {
+        switch(mType)
+        {
+        case kAreaLight:        return mArea.GetRadiance(aSceneSphere, aRayDirection, aHitPoint, oDirectPdfA, oEmissionPdfW);
+        case kDirectionalLight: return mDirectional.GetRadiance(aSceneSphere, aRayDirection, aHitPoint, oDirectPdfA, oEmissionPdfW);
+        case kPointLight:       return mPoint.GetRadiance(aSceneSphere, aRayDirection, aHitPoint, oDirectPdfA, oEmissionPdfW);
+        default:                return mBackground.GetRadiance(aSceneSphere, aRayDirection, aHitPoint, oDirectPdfA, oEmissionPdfW);
+        }
+    }
+
+    // Whether the light has a finite extent (area, point) or not (directional, env. map)
+    bool IsFinite() const { return mType == kAreaLight || mType == kPointLight; }
+
+    // Whether the light has delta function (point, directional) or not (area)
+    bool IsDelta() const  { return mType == kDirectionalLight || mType == kPointLight; }
+
+    uint             mType;
+    AreaLight        mArea;
+    DirectionalLight mDirectional;
+    PointLight       mPoint;
+    BackgroundLight  mBackground;
+};
+
 #endif //__LIGHTS_H__

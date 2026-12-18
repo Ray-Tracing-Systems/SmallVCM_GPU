@@ -30,7 +30,7 @@
 #include "math.h"
 #include "frame.h"
 #include "ray.h"
-#include "scene.h"
+#include "materials.h"
 #include "utils.h"
 
 //////////////////////////////////////////////////////////////////////////
@@ -51,14 +51,15 @@
 // The Fix/Gen convention (along with Direct and Reverse for PDF) clearly
 // establishes which PDF is which.
 //
-// The BSDF is also templated by direction of tracing, whether from camera
-// (BSDF<false>) or from light (BSDF<true>). This is identical to Veach's
+// The BSDF also knows direction of tracing, whether from camera
+// (aFixIsLight == false) or from light (aFixIsLight == true). This is identical to Veach's
 // Adjoint BSDF (except the name is more straightforward).
 // For us this is only used when refracting.
+// (It was a template parameter, but template structures can not be translated to shaders.)
+// The BSDF keeps a copy of its material, so it can be stored in a light vertex and evaluated without the scene.
 
 #define EPS_PHONG 1e-3f
 
-template<bool FixIsLight>
 class BSDF
 {
     struct ComponentProbabilities
@@ -85,19 +86,23 @@ public:
     BSDF():mMaterialID(-1){};
 
     BSDF(
-        const Ray   &aRay,
-        const Isect &aIsect,
-        const Scene &aScene)
+        const Ray      &aRay,
+        const Isect    &aIsect,
+        const Material &aMaterial,
+        bool           aFixIsLight)
     {
-        Setup(aRay, aIsect, aScene);
+        Setup(aRay, aIsect, aMaterial, aFixIsLight);
     }
 
     void Setup(
-        const Ray   &aRay,
-        const Isect &aIsect,
-        const Scene &aScene)
+        const Ray      &aRay,
+        const Isect    &aIsect,
+        const Material &aMaterial,
+        bool           aFixIsLight)
     {
         mMaterialID = -1;
+        mMat        = aMaterial;
+        mFixIsLight = aFixIsLight ? 1 : 0;
         mFrame.SetFromZ(aIsect.normal);
         mLocalDirFix = mFrame.ToLocal(-aRay.dir);
 
@@ -107,7 +112,7 @@ public:
             return;
         }
 
-        const Material &mat = aScene.GetMaterial(aIsect.matID);
+        const Material &mat = mMat;
         GetComponentProbabilities(mat, mProbabilities);
 
         mIsDelta = (mProbabilities.diffProb == 0) && (mProbabilities.phongProb == 0);
@@ -126,7 +131,6 @@ public:
      *
      */
     Vec3f Evaluate(
-        const Scene &aScene,
         const Vec3f &aWorldDirGen,
         float       &oCosThetaGen,
         float       *oDirectPdfW = NULL,
@@ -144,7 +148,7 @@ public:
 
         oCosThetaGen = std::abs(localDirGen.z);
 
-        const Material &mat = aScene.GetMaterial(mMaterialID);
+        const Material &mat = mMat;
 
         result += EvaluateDiffuse(mat, localDirGen, oDirectPdfW, oReversePdfW);
         result += EvaluatePhong(mat, localDirGen, oDirectPdfW, oReversePdfW);
@@ -159,7 +163,6 @@ public:
      * it provides PDF for the reverse direction.
      */
     float Pdf(
-        const Scene &aScene,
         const Vec3f &aWorldDirGen,
         const bool  aEvalRevPdf = false) const
     {
@@ -168,7 +171,7 @@ public:
         if(localDirGen.z * mLocalDirFix.z < 0)
             return 0;
 
-        const Material &mat = aScene.GetMaterial(mMaterialID);
+        const Material &mat = mMat;
 
         float directPdfW  = 0;
         float reversePdfW = 0;
@@ -189,7 +192,6 @@ public:
      * If result is Vec3f(0,0,0), then the sample should be discarded.
      */
     Vec3f Sample(
-        const Scene &aScene,
         const Vec3f &aRndTriplet,
         Vec3f       &oWorldDirGen,
         float       &oPdfW,
@@ -210,7 +212,7 @@ public:
         if(oSampledEvent)
             *oSampledEvent = sampledEvent;
 
-        const Material &mat = aScene.GetMaterial(mMaterialID);
+        const Material &mat = mMat;
 
         oPdfW = 0;
         Vec3f result(0.f);
@@ -375,7 +377,7 @@ private:
             const float refractCoeff = 1.f - mReflectCoeff;
             // only camera paths are multiplied by this factor, and etas
             // are swapped because radiance flows in the opposite direction
-            if(!FixIsLight)
+            if(!mFixIsLight)
                 return Vec3f(refractCoeff * Sqr(etaIncOverEtaTrans) / std::abs(cosT));
             else
                 return Vec3f(refractCoeff / std::abs(cosT));
@@ -567,6 +569,8 @@ private:
 
 private:
     int   mMaterialID;       //!< Id of scene material, < 0 ~ invalid
+    Material mMat;           //!< Copy of the scene material
+    uint  mFixIsLight;       //!< Tracing from light (1) or from camera (0)
     Frame mFrame;            //!< Local frame of reference
     Vec3f mLocalDirFix;      //!< Incoming (fixed) direction, in local
     bool  mIsDelta;          //!< True when material is purely specular

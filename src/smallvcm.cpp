@@ -68,18 +68,12 @@ float render(
     omp_set_num_threads(aConfig.mNumThreads);
 #endif
 
-    // Create 1 renderer per thread
-    typedef AbstractRenderer* AbstractRendererPtr;
-    AbstractRendererPtr *renderers;
-    renderers = new AbstractRendererPtr[aConfig.mNumThreads];
+    // One renderer, paths of an iteration are processed in parallel (on CPU with OpenMP)
+    AbstractRenderer *renderer = CreateRenderer(aConfig, aConfig.mBaseSeed);
 
-    for(int i=0; i<aConfig.mNumThreads; i++)
-    {
-        renderers[i] = CreateRenderer(aConfig, aConfig.mBaseSeed + i);
-
-        renderers[i]->mMaxPathLength = aConfig.mMaxPathLength;
-        renderers[i]->mMinPathLength = aConfig.mMinPathLength;
-    }
+    renderer->mMaxPathLength = aConfig.mMaxPathLength;
+    renderer->mMinPathLength = aConfig.mMinPathLength;
+    renderer->Prepare();
 
     const double startT = WallTime();
     int iter = 0;
@@ -89,73 +83,27 @@ float render(
     if(aConfig.mMaxTime > 0)
     {
         // Time based loop
-#pragma omp parallel
         while(WallTime() < startT + aConfig.mMaxTime)
         {
-#ifndef NO_OMP
-            int threadId = omp_get_thread_num();
-#else
-            int threadId = 0;
-#endif
-            renderers[threadId]->RunIteration(iter);
-
-#pragma omp atomic
+            renderer->RunIteration(iter);
             iter++; // counts number of iterations
         }
     }
     else
     {
         // Iterations based loop
-#pragma omp parallel for
         for(iter=0; iter < aConfig.mIterations; iter++)
-        {
-#ifndef NO_OMP
-            int threadId = omp_get_thread_num();
-#else
-            int threadId = 0;
-#endif
-            renderers[threadId]->RunIteration(iter);
-        }
+            renderer->RunIteration(iter);
     }
 
     const double endT = WallTime();
 
     if(oUsedIterations)
-        *oUsedIterations = iter+1;
+        *oUsedIterations = iter;
 
-    // Accumulate from all renderers into a common framebuffer
-    int usedRenderers = 0;
+    renderer->GetFramebuffer(*aConfig.mFramebuffer);
 
-    // With very low number of iterations and high number of threads
-    // not all created renderers had to have been used.
-    // Those must not participate in accumulation.
-    for(int i=0; i<aConfig.mNumThreads; i++)
-    {
-        if(!renderers[i]->WasUsed())
-            continue;
-
-        if(usedRenderers == 0)
-        {
-            renderers[i]->GetFramebuffer(*aConfig.mFramebuffer);
-        }
-        else
-        {
-            Framebuffer tmp;
-            renderers[i]->GetFramebuffer(tmp);
-            aConfig.mFramebuffer->Add(tmp);
-        }
-
-        usedRenderers++;
-    }
-
-    // Scale framebuffer by the number of used renderers
-    aConfig.mFramebuffer->Scale(1.f / usedRenderers);
-
-    // Clean up renderers
-    for(int i=0; i<aConfig.mNumThreads; i++)
-        delete renderers[i];
-
-    delete [] renderers;
+    delete renderer;
 
     return float(endT - startT);
 }

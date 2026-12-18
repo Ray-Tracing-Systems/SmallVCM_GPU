@@ -12,8 +12,14 @@ option(USE_OPENMP "Use OpenMP for multithreaded rendering on CPU" ON)
 
 set(KSLICER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../kernel_slicer" CACHE PATH "kernel_slicer repository (LiteMath, CrossRT)")
 
+include_directories("${KSLICER_DIR}/apps/LiteMath" "${KSLICER_DIR}/apps/LiteScene" "${KSLICER_DIR}/apps")
+
+# CrossRT: ISceneObject with BVH (BVH2Common) and Embree implementations for CPU
+set(USE_VULKAN OFF CACHE BOOL "Vulkan implementation of CrossRT (VulkanRTX)")
+add_subdirectory("${KSLICER_DIR}/apps/RayTracing" "${CMAKE_CURRENT_BINARY_DIR}/RayTracing")
+
 add_executable(smallvcm src/smallvcm.cpp)
-target_include_directories(smallvcm PRIVATE "${KSLICER_DIR}/apps/LiteMath")
+target_link_libraries(smallvcm PRIVATE CrossRT)
 
 if(USE_OPENMP)
   find_package(OpenMP REQUIRED)

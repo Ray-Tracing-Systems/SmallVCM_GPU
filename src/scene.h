@@ -26,45 +26,50 @@
 #define __SCENE_H__
 
 #include <vector>
-#include <map>
+#include <memory>
+#include <string>
 #include <cmath>
 #include "math.h"
+#include "CrossRT.h"
 #include "geometry.h"
 #include "camera.h"
 #include "materials.h"
 #include "lights.h"
 
+// Scene data are plain vectors and structures, so the scene is the base class of renderers
+// and its data are copied to GPU together with the data of a renderer.
 class Scene
 {
 public:
     Scene() :
-        mGeometry(NULL),
-        mBackground(NULL)
+        mBackgroundID(-1)
     {}
-
-    ~Scene()
-    {
-        delete mGeometry;
-
-        for(size_t i=0; i<mLights.size(); i++)
-            delete mLights[i];
-    }
 
     bool Intersect(
         const Ray &aRay,
         Isect     &oResult) const
     {
-        bool hit = mGeometry->Intersect(aRay, oResult);
+        bool hit = false;
+
+        const CRT_Hit crtHit = m_pAccelStruct->RayQuery_NearestHit(
+            LiteMath::to_float4(aRay.org, aRay.tmin), LiteMath::to_float4(aRay.dir, oResult.dist));
+
+        if(crtHit.primId != uint32_t(-1))
+        {
+            oResult.dist   = crtHit.t;
+            oResult.normal = mTriangles[crtHit.primId].mNormal;
+            oResult.matID  = mTriangles[crtHit.primId].matID;
+            hit = true;
+        }
+
+        for(int i=0; i<(int)mSpheres.size(); i++)
+        {
+            if(mSpheres[i].Intersect(aRay, oResult))
+                hit = true;
+        }
 
         if(hit)
-        {
-            oResult.lightID = -1;
-            std::map<int, int>::const_iterator it =
-                mMaterial2Light.find(oResult.matID);
-
-            if(it != mMaterial2Light.end())
-                oResult.lightID = it->second;
-        }
+            oResult.lightID = mMaterial2Light[oResult.matID];
 
         return hit;
     }
@@ -81,7 +86,16 @@ public:
         Isect isect;
         isect.dist = aTMax - 2*EPS_RAY;
 
-        return mGeometry->IntersectP(ray, isect);
+        if(m_pAccelStruct->RayQuery_AnyHit(LiteMath::to_float4(ray.org, ray.tmin), LiteMath::to_float4(ray.dir, isect.dist)))
+            return true;
+
+        for(int i=0; i<(int)mSpheres.size(); i++)
+        {
+            if(mSpheres[i].Intersect(ray, isect))
+                return true;
+        }
+
+        return false;
     }
 
     const Material& GetMaterial(const int aMaterialIdx) const
@@ -95,9 +109,9 @@ public:
     }
 
 
-    const AbstractLight* GetLightPtr(int aLightIdx) const
+    AbstractLight GetLight(int aLightIdx) const
     {
-        aLightIdx = std::min<int>(aLightIdx, mLights.size()-1);
+        aLightIdx = std::min<int>(aLightIdx, int(mLights.size())-1);
         return mLights[aLightIdx];
     }
 
@@ -106,10 +120,37 @@ public:
         return (int)mLights.size();
     }
 
-    const BackgroundLight* GetBackground() const
+    bool HasBackground() const
     {
-        return mBackground;
+        return mBackgroundID >= 0;
     }
+
+#ifndef KERNEL_SLICER
+    // Puts the triangles to the acceleration structure; must be called after creation of m_pAccelStruct
+    void CommitGeometry()
+    {
+        std::vector<float>    vertices;
+        std::vector<uint32_t> indices;
+
+        for(size_t i=0; i<mTriangles.size(); i++)
+        {
+            for(int j=0; j<3; j++)
+            {
+                vertices.push_back(mTriangles[i].p[j].x);
+                vertices.push_back(mTriangles[i].p[j].y);
+                vertices.push_back(mTriangles[i].p[j].z);
+                indices.push_back(uint32_t(3*i + j));
+            }
+        }
+
+        m_pAccelStruct->ClearGeom();
+        const uint32_t geomId = m_pAccelStruct->AddGeom_Triangles3f(vertices.data(), vertices.size()/3,
+            indices.data(), indices.size(), BUILD_HIGH, sizeof(float)*3);
+        m_pAccelStruct->ClearScene();
+        m_pAccelStruct->AddInstance(geomId, LiteMath::float4x4());
+        m_pAccelStruct->CommitScene();
+    }
+#endif
 
     //////////////////////////////////////////////////////////////////////////
     // Loads a Cornell Box scene
@@ -129,6 +170,7 @@ public:
         kDefault           = (kLightCeiling | kBothSmallSpheres),
     };
 
+#ifndef KERNEL_SLICER // host code
     void LoadCornellBox(
         const Vec2i &aResolution,
         uint aBoxMask = kDefault)
@@ -204,7 +246,7 @@ public:
         mat.mDiffuseReflectance = Vec3f(0.156863f, 0.172549f, 0.803922f);
         mMaterials.push_back(mat);
 
-        delete mGeometry;
+        mMaterial2Light.resize(mMaterials.size(), -1);
 
         //////////////////////////////////////////////////////////////////////////
         // Cornell box
@@ -219,58 +261,55 @@ public:
             Vec3f(-1.27029f, -1.25549f,  1.28002f)
         };
 
-        GeometryList *geometryList = new GeometryList;
-        mGeometry = geometryList;
-
         if((aBoxMask & kGlossyFloor) != 0)
         {
             // Floor
-            geometryList->mGeometry.push_back(new Triangle(cb[0], cb[4], cb[5], 2));
-            geometryList->mGeometry.push_back(new Triangle(cb[5], cb[1], cb[0], 2));
+            mTriangles.push_back(Triangle(cb[0], cb[4], cb[5], 2));
+            mTriangles.push_back(Triangle(cb[5], cb[1], cb[0], 2));
             // Back wall
-            geometryList->mGeometry.push_back(new Triangle(cb[0], cb[1], cb[2], 8));
-            geometryList->mGeometry.push_back(new Triangle(cb[2], cb[3], cb[0], 8));
+            mTriangles.push_back(Triangle(cb[0], cb[1], cb[2], 8));
+            mTriangles.push_back(Triangle(cb[2], cb[3], cb[0], 8));
         }
         else
         {
             // Floor
-            geometryList->mGeometry.push_back(new Triangle(cb[0], cb[4], cb[5], 5));
-            geometryList->mGeometry.push_back(new Triangle(cb[5], cb[1], cb[0], 5));
+            mTriangles.push_back(Triangle(cb[0], cb[4], cb[5], 5));
+            mTriangles.push_back(Triangle(cb[5], cb[1], cb[0], 5));
             // Back wall
-            geometryList->mGeometry.push_back(new Triangle(cb[0], cb[1], cb[2], 5));
-            geometryList->mGeometry.push_back(new Triangle(cb[2], cb[3], cb[0], 5));
+            mTriangles.push_back(Triangle(cb[0], cb[1], cb[2], 5));
+            mTriangles.push_back(Triangle(cb[2], cb[3], cb[0], 5));
         }
 
 
         // Ceiling
         if(light_ceiling && !light_box)
         {
-            geometryList->mGeometry.push_back(new Triangle(cb[2], cb[6], cb[7], 0));
-            geometryList->mGeometry.push_back(new Triangle(cb[7], cb[3], cb[2], 1));
+            mTriangles.push_back(Triangle(cb[2], cb[6], cb[7], 0));
+            mTriangles.push_back(Triangle(cb[7], cb[3], cb[2], 1));
         }
         else
         {
-            geometryList->mGeometry.push_back(new Triangle(cb[2], cb[6], cb[7], 5));
-            geometryList->mGeometry.push_back(new Triangle(cb[7], cb[3], cb[2], 5));
+            mTriangles.push_back(Triangle(cb[2], cb[6], cb[7], 5));
+            mTriangles.push_back(Triangle(cb[7], cb[3], cb[2], 5));
         }
 
         // Left wall
-        geometryList->mGeometry.push_back(new Triangle(cb[3], cb[7], cb[4], 3));
-        geometryList->mGeometry.push_back(new Triangle(cb[4], cb[0], cb[3], 3));
+        mTriangles.push_back(Triangle(cb[3], cb[7], cb[4], 3));
+        mTriangles.push_back(Triangle(cb[4], cb[0], cb[3], 3));
 
         // Right wall
-        geometryList->mGeometry.push_back(new Triangle(cb[1], cb[5], cb[6], 4));
-        geometryList->mGeometry.push_back(new Triangle(cb[6], cb[2], cb[1], 4));
+        mTriangles.push_back(Triangle(cb[1], cb[5], cb[6], 4));
+        mTriangles.push_back(Triangle(cb[6], cb[2], cb[1], 4));
 
         // Ball - central
         float largeRadius = 0.8f;
         Vec3f center = (cb[0] + cb[1] + cb[4] + cb[5]) * (1.f / 4.f) + Vec3f(0, 0, largeRadius);
 
         if((aBoxMask & kLargeMirrorSphere) != 0)
-            geometryList->mGeometry.push_back(new Sphere(center, largeRadius, 6));
+            mSpheres.push_back(Sphere(center, largeRadius, 6));
 
         if((aBoxMask & kLargeGlassSphere) != 0)
-            geometryList->mGeometry.push_back(new Sphere(center, largeRadius, 7));
+            mSpheres.push_back(Sphere(center, largeRadius, 7));
 
         // Balls - left and right
         float smallRadius = 0.5f;
@@ -281,10 +320,10 @@ public:
         Vec3f rightBallCenter = rightWallCenter - Vec3f(2.f * xlen / 7.f, 0, 0);
 
         if((aBoxMask & kSmallMirrorSphere) != 0)
-            geometryList->mGeometry.push_back(new Sphere(leftBallCenter,  smallRadius, 6));
+            mSpheres.push_back(Sphere(leftBallCenter,  smallRadius, 6));
 
         if((aBoxMask & kSmallGlassSphere) != 0)
-            geometryList->mGeometry.push_back(new Sphere(rightBallCenter, smallRadius, 7));
+            mSpheres.push_back(Sphere(rightBallCenter, smallRadius, 7));
 
         //////////////////////////////////////////////////////////////////////////
         // Light box at the ceiling
@@ -302,29 +341,29 @@ public:
         if(light_box)
         {
             // Back wall
-            geometryList->mGeometry.push_back(new Triangle(lb[0], lb[2], lb[1], 5));
-            geometryList->mGeometry.push_back(new Triangle(lb[2], lb[0], lb[3], 5));
+            mTriangles.push_back(Triangle(lb[0], lb[2], lb[1], 5));
+            mTriangles.push_back(Triangle(lb[2], lb[0], lb[3], 5));
             // Left wall
-            geometryList->mGeometry.push_back(new Triangle(lb[3], lb[4], lb[7], 5));
-            geometryList->mGeometry.push_back(new Triangle(lb[4], lb[3], lb[0], 5));
+            mTriangles.push_back(Triangle(lb[3], lb[4], lb[7], 5));
+            mTriangles.push_back(Triangle(lb[4], lb[3], lb[0], 5));
             // Right wall
-            geometryList->mGeometry.push_back(new Triangle(lb[1], lb[6], lb[5], 5));
-            geometryList->mGeometry.push_back(new Triangle(lb[6], lb[1], lb[2], 5));
+            mTriangles.push_back(Triangle(lb[1], lb[6], lb[5], 5));
+            mTriangles.push_back(Triangle(lb[6], lb[1], lb[2], 5));
             // Front wall
-            geometryList->mGeometry.push_back(new Triangle(lb[4], lb[5], lb[6], 5));
-            geometryList->mGeometry.push_back(new Triangle(lb[6], lb[7], lb[4], 5));
+            mTriangles.push_back(Triangle(lb[4], lb[5], lb[6], 5));
+            mTriangles.push_back(Triangle(lb[6], lb[7], lb[4], 5));
 
             if(light_ceiling)
             {
                 // Floor
-                geometryList->mGeometry.push_back(new Triangle(lb[0], lb[5], lb[4], 0));
-                geometryList->mGeometry.push_back(new Triangle(lb[5], lb[0], lb[1], 1));
+                mTriangles.push_back(Triangle(lb[0], lb[5], lb[4], 0));
+                mTriangles.push_back(Triangle(lb[5], lb[0], lb[1], 1));
             }
             else
             {
                 // Floor
-                geometryList->mGeometry.push_back(new Triangle(lb[0], lb[5], lb[4], 5));
-                geometryList->mGeometry.push_back(new Triangle(lb[5], lb[0], lb[1], 5));
+                mTriangles.push_back(Triangle(lb[0], lb[5], lb[4], 5));
+                mTriangles.push_back(Triangle(lb[5], lb[0], lb[1], 5));
             }
         }
 
@@ -334,53 +373,53 @@ public:
         {
             // Without light box, whole ceiling is light
             mLights.resize(2);
-            AreaLight *l = new AreaLight(cb[2], cb[6], cb[7]);
-            l->mIntensity = Vec3f(0.95492965f);
+            AreaLight l(cb[2], cb[6], cb[7]);
+            l.mIntensity = Vec3f(0.95492965f);
             mLights[0] = l;
-            mMaterial2Light.insert(std::make_pair(0, 0));
+            mMaterial2Light[0] = 0;
 
-            l = new AreaLight(cb[7], cb[3], cb[2]);
-            l->mIntensity = Vec3f(0.95492965f);
+            l = AreaLight(cb[7], cb[3], cb[2]);
+            l.mIntensity = Vec3f(0.95492965f);
             mLights[1] = l;
-            mMaterial2Light.insert(std::make_pair(1, 1));
+            mMaterial2Light[1] = 1;
         }
         else if(light_ceiling && light_box)
         {
             // With light box
             mLights.resize(2);
-            AreaLight *l = new AreaLight(lb[0], lb[5], lb[4]);
-            //l->mIntensity = Vec3f(0.95492965f);
-            l->mIntensity = Vec3f(25.03329895614464f);
+            AreaLight l(lb[0], lb[5], lb[4]);
+            //l.mIntensity = Vec3f(0.95492965f);
+            l.mIntensity = Vec3f(25.03329895614464f);
             mLights[0] = l;
-            mMaterial2Light.insert(std::make_pair(0, 0));
+            mMaterial2Light[0] = 0;
 
-            l = new AreaLight(lb[5], lb[0], lb[1]);
-            //l->mIntensity = Vec3f(0.95492965f);
-            l->mIntensity = Vec3f(25.03329895614464f);
+            l = AreaLight(lb[5], lb[0], lb[1]);
+            //l.mIntensity = Vec3f(0.95492965f);
+            l.mIntensity = Vec3f(25.03329895614464f);
             mLights[1] = l;
-            mMaterial2Light.insert(std::make_pair(1, 1));
+            mMaterial2Light[1] = 1;
         }
 
         if(light_sun)
         {
-            DirectionalLight *l = new DirectionalLight(Vec3f(-1.f, 1.5f, -1.f));
-            l->mIntensity = Vec3f(0.5f, 0.2f, 0.f) * 20.f;
+            DirectionalLight l(Vec3f(-1.f, 1.5f, -1.f));
+            l.mIntensity = Vec3f(0.5f, 0.2f, 0.f) * 20.f;
             mLights.push_back(l);
         }
 
         if(light_point)
         {
-            PointLight *l = new PointLight(Vec3f(0.0, -0.5, 1.0));
-            l->mIntensity = Vec3f(70.f * (INV_PI_F * 0.25f));
+            PointLight l(Vec3f(0.0, -0.5, 1.0));
+            l.mIntensity = Vec3f(70.f * (INV_PI_F * 0.25f));
             mLights.push_back(l);
         }
 
         if(light_background)
         {
-            BackgroundLight *l = new BackgroundLight;
-            l->mScale = 1.f;
+            BackgroundLight l;
+            l.mScale = 1.f;
             mLights.push_back(l);
-            mBackground = l;
+            mBackgroundID = int(mLights.size()) - 1;
         }
     }
 
@@ -388,7 +427,10 @@ public:
     {
         Vec3f bboxMin( 1e36f);
         Vec3f bboxMax(-1e36f);
-        mGeometry->GrowBBox(bboxMin, bboxMax);
+        for(size_t i=0; i<mTriangles.size(); i++)
+            mTriangles[i].GrowBBox(bboxMin, bboxMax);
+        for(size_t i=0; i<mSpheres.size(); i++)
+            mSpheres[i].GrowBBox(bboxMin, bboxMax);
 
         const float radius2 = LenSqr(bboxMax - bboxMin);
 
@@ -471,18 +513,26 @@ public:
         return name;
     }
 
+#endif
+
 public:
 
-    AbstractGeometry      *mGeometry;
+    std::vector<Triangle> mTriangles;
+    std::vector<Sphere>   mSpheres;
     Camera                mCamera;
     std::vector<Material> mMaterials;
-    std::vector<AbstractLight*>   mLights;
-    std::map<int, int>    mMaterial2Light;
+    std::vector<AbstractLight> mLights;
+    std::vector<int>      mMaterial2Light;
     SceneSphere           mSceneSphere;
-    BackgroundLight*      mBackground;
+    int                   mBackgroundID;
 
+    std::shared_ptr<ISceneObject> m_pAccelStruct;
+
+#ifndef KERNEL_SLICER
     std::string           mSceneName;
     std::string           mSceneAcronym;
+    std::string           mAccelImpl = "BVH2Common"; // implementation of ISceneObject for CPU and for software ray tracing on GPU
+#endif
 };
 
 #endif //__SCENE_H__

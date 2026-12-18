@@ -29,26 +29,52 @@
 #include <cmath>
 #include "scene.h"
 #include "framebuffer.h"
+#include "rng.h"
 
-class AbstractRenderer
+using LiteMath::InterlockedAdd;
+
+// The renderer is derived from the scene, so on GPU the scene data are members of the renderer.
+// RunIteration() is host code, it calls ...Block() functions, which are implemented with
+// kernels and are executed on GPU in the generated class.
+class AbstractRenderer : public Scene
 {
 public:
 
-    AbstractRenderer(const Scene& aScene) : mScene(aScene)
+    AbstractRenderer(const Scene& aScene, int aSeed) : Scene(aScene)
     {
         mMinPathLength = 0;
         mMaxPathLength = 2;
         mIterations = 0;
-        mFramebuffer.Setup(aScene.mCamera.mResolution);
+        mBaseSeed = uint(aSeed);
+        mColor.resize(3 * int(aScene.mCamera.mResolution.x) * int(aScene.mCamera.mResolution.y), 0.f);
+#ifndef KERNEL_SLICER
+        m_pAccelStruct = std::shared_ptr<ISceneObject>(CreateSceneRT(mAccelImpl.c_str()), [](ISceneObject *p) { DeleteSceneRT(p); });
+#endif
     }
 
-    virtual ~AbstractRenderer(){}
+    virtual ~AbstractRenderer(){ m_pAccelStruct = nullptr; }
 
     virtual void RunIteration(int aIteration) = 0;
 
+    // Builds the acceleration structure and allocates memory which depends on settings (mMaxPathLength).
+    // Is called after the settings and before the first iteration (on GPU before CommitDeviceData).
+    virtual void Prepare() { CommitGeometry(); }
+
+    // Are overriden in generated GPU classes
+    virtual void CommitDeviceData() {}
+    virtual void UpdateMembersPlainData() {}
+    virtual void GetExecutionTime(const char* a_funcName, float a_out[4]) {}
+
     void GetFramebuffer(Framebuffer& oFramebuffer)
     {
-        oFramebuffer = mFramebuffer;
+        std::vector<float> color(mColor.size());
+        CopyColor(color.data(), uint(color.size()));
+
+        const int resX = int(mCamera.mResolution.x);
+        const int resY = int(mCamera.mResolution.y);
+        oFramebuffer.Setup(mCamera.mResolution);
+        for(int i = 0; i < resX * resY; i++)
+            oFramebuffer.AddColor(Vec2f(float(i % resX), float(i / resX)), Vec3f(color[3*i+0], color[3*i+1], color[3*i+2]));
 
         if(mIterations > 0)
             oFramebuffer.Scale(1.f / mIterations);
@@ -57,6 +83,8 @@ public:
     //! Whether this renderer was used at all
     bool WasUsed() const { return mIterations > 0; }
 
+    virtual void CopyColor(float* a_out [[size("a_size")]], uint a_size) { kernel1D_CopyColor(a_out, a_size); }
+
 public:
 
     uint         mMaxPathLength;
@@ -64,9 +92,45 @@ public:
 
 protected:
 
-    int          mIterations;
-    Framebuffer  mFramebuffer;
-    const Scene& mScene;
+    // Accumulation of the framebuffer, several paths may add to one pixel at the same time
+    void AddColor(
+        const Vec2f& aSample,
+        const Vec3f& aColor)
+    {
+        if(aSample.x < 0 || aSample.x >= mCamera.mResolution.x)
+            return;
+
+        if(aSample.y < 0 || aSample.y >= mCamera.mResolution.y)
+            return;
+
+        int x = int(aSample.x);
+        int y = int(aSample.y);
+        int i = 3 * (x + y * int(mCamera.mResolution.x));
+
+        InterlockedAdd(mColor[i+0], aColor.x);
+        InterlockedAdd(mColor[i+1], aColor.y);
+        InterlockedAdd(mColor[i+2], aColor.z);
+    }
+
+    void kernel1D_CopyColor(float* a_out, uint a_size)
+    {
+        #pragma omp parallel for
+        for(int i = 0; i < int(a_size); i++)
+            a_out[i] = mColor[i];
+    }
+
+    // Every path has its own random generator, which depends on the path, the iteration and the stream
+    // (light and camera sub-paths of one index must be independent)
+    Rng PathRng(uint aPathIdx, uint aIteration, uint aStream) const
+    {
+        Rng rng;
+        rng.Reset(aPathIdx, (aIteration * 4 + aStream) ^ (mBaseSeed * 0x9E3779B9u));
+        return rng;
+    }
+
+    int                mIterations;
+    uint               mBaseSeed;
+    std::vector<float> mColor;      //!< Accumulated color, 3 floats per pixel
 };
 
 #endif //__RENDERER_H__

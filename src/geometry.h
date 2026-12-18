@@ -33,79 +33,11 @@
 //////////////////////////////////////////////////////////////////////////
 // Geometry
 
-class AbstractGeometry
+// Triangles are intersected with ISceneObject (BVH on CPU and GPU or hardware ray tracing),
+// the scene keeps them for normals and material ids. Spheres are intersected analytically.
+
+struct Triangle
 {
-public:
-
-    virtual ~AbstractGeometry(){};
-
-    // Finds the closest intersection
-    virtual bool Intersect (const Ray& aRay, Isect& oResult) const = 0;
-
-    // Finds any intersection, default calls Intersect
-    virtual bool IntersectP(const Ray& aRay, Isect& oResult) const
-    {
-        return Intersect(aRay, oResult);
-    }
-
-    // Grows given bounding box by this object
-    virtual void GrowBBox(Vec3f &aoBBoxMin, Vec3f &aoBBoxMax) = 0;
-};
-
-class GeometryList : public AbstractGeometry
-{
-public:
-
-    virtual ~GeometryList()
-    {
-        for(int i=0; i<(int)mGeometry.size(); i++)
-            delete mGeometry[i];
-    };
-
-    virtual bool Intersect(const Ray& aRay, Isect& oResult) const
-    {
-        bool anyIntersection = false;
-
-        for(int i=0; i<(int)mGeometry.size(); i++)
-        {
-            bool hit = mGeometry[i]->Intersect(aRay, oResult);
-
-            if(hit)
-                anyIntersection = hit;
-        }
-
-        return anyIntersection;
-    }
-
-    virtual bool IntersectP(
-        const Ray &aRay,
-        Isect     &oResult) const
-    {
-        for(int i=0; i<(int)mGeometry.size(); i++)
-        {
-            if(mGeometry[i]->IntersectP(aRay, oResult))
-                return true;
-        }
-
-        return false;
-    }
-
-    virtual void GrowBBox(
-        Vec3f &aoBBoxMin,
-        Vec3f &aoBBoxMax)
-    {
-        for(int i=0; i<(int)mGeometry.size(); i++)
-            mGeometry[i]->GrowBBox(aoBBoxMin, aoBBoxMax);
-    }
-
-public:
-
-    std::vector<AbstractGeometry*> mGeometry;
-};
-
-class Triangle : public AbstractGeometry
-{
-public:
 
     Triangle(){}
 
@@ -122,7 +54,7 @@ public:
         mNormal = Normalize(Cross(p[1] - p[0], p[2] - p[0]));
     }
 
-    virtual bool Intersect(
+    bool Intersect(
         const Ray &aRay,
         Isect     &oResult) const
     {
@@ -155,7 +87,7 @@ public:
         return false;
     }
 
-    virtual void GrowBBox(
+    void GrowBBox(
         Vec3f &aoBBoxMin,
         Vec3f &aoBBoxMax)
     {
@@ -176,9 +108,8 @@ public:
     Vec3f mNormal;
 };
 
-class Sphere : public AbstractGeometry
+struct Sphere
 {
-public:
 
     Sphere(){}
     
@@ -195,7 +126,7 @@ public:
     // Taken from:
     // http://wiki.cgsociety.org/index.php/Ray_Sphere_Intersection
 
-    virtual bool Intersect(
+    bool Intersect(
         const Ray &aRay,
         Isect     &oResult) const
     {
@@ -206,27 +137,27 @@ public:
         const float B = 2 * Dot(aRay.dir, transformedOrigin);
         const float C = Dot(transformedOrigin, transformedOrigin) - (radius * radius);
 
-        // Must use doubles, because when B ~ sqrt(B*B - 4*A*C)
-        // the resulting t is imprecise enough to get around ray epsilons
-        const double disc = B*B - 4*A*C;
+        // Original code used doubles here, because when B ~ sqrt(B*B - 4*A*C)
+        // the resulting t is imprecise; floats are used on GPU, ray origins are offset by EPS_RAY
+        const float disc = B*B - 4*A*C;
 
         if(disc < 0)
             return false;
 
-        const double discSqrt = std::sqrt(disc);
-        const double q = (B < 0) ? ((-B - discSqrt) / 2.f) : ((-B + discSqrt) / 2.f);
+        const float discSqrt = std::sqrt(disc);
+        const float q = (B < 0) ? ((-B - discSqrt) / 2.f) : ((-B + discSqrt) / 2.f);
 
-        double t0 = q / A;
-        double t1 = C / q;
+        float t0 = q / A;
+        float t1 = C / q;
 
-        if(t0 > t1) std::swap(t0, t1);
+        if(t0 > t1) { const float tmp = t0; t0 = t1; t1 = tmp; }
 
         float resT;
 
         if(t0 > aRay.tmin && t0 < oResult.dist)
-            resT = float(t0);
+            resT = t0;
         else if(t1 > aRay.tmin && t1 < oResult.dist)
-            resT = float(t1);
+            resT = t1;
         else
             return false;
 
@@ -236,7 +167,7 @@ public:
         return true;
     }
 
-    virtual void GrowBBox(
+    void GrowBBox(
         Vec3f &aoBBoxMin,
         Vec3f &aoBBoxMax)
     {

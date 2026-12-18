@@ -39,182 +39,274 @@ public:
         const Scene& aScene,
         int aSeed = 1234
     ) :
-        AbstractRenderer(aScene), mRng(aSeed)
+        AbstractRenderer(aScene, aSeed)
     {}
 
     virtual void RunIteration(int aIteration)
     {
-        // We sample lights uniformly
-        const int   lightCount    = mScene.GetLightCount();
-        const float lightPickProb = 1.f / lightCount;
+        const int resX = int(mCamera.mResolution.x);
+        const int resY = int(mCamera.mResolution.y);
 
-        const int resX = int(mScene.mCamera.mResolution.x);
-        const int resY = int(mScene.mCamera.mResolution.y);
-
-        for(int pixID = 0; pixID < resX * resY; pixID++)
-        {
-            const int x = pixID % resX;
-            const int y = pixID / resX;
-
-            const Vec2f sample = Vec2f(float(x), float(y)) + mRng.GetVec2f();
-
-            Ray   ray = mScene.mCamera.GenerateRay(sample);
-            Isect isect;
-            isect.dist = 1e36f;
-
-            Vec3f pathWeight(1.f);
-            Vec3f color(0.f);
-            uint  pathLength   = 1;
-            bool  lastSpecular = true;
-            float lastPdfW     = 1;
-
-            for(;; ++pathLength)
-            {
-                if(!mScene.Intersect(ray, isect))
-                {
-                    if(pathLength < mMinPathLength)
-                        break;
-
-                    const BackgroundLight* background = mScene.GetBackground();
-                    if(!background)
-                        break;
-                    // For background we cheat with the A/W suffixes,
-                    // and GetRadiance actually returns W instead of A
-                    float directPdfW;
-                    Vec3f contrib = background->GetRadiance(mScene.mSceneSphere,
-                        ray.dir, Vec3f(0.f), &directPdfW);
-                    if(IsZero(contrib))
-                        break;
-
-                    float misWeight = 1.f;
-                    if(pathLength > 1 && !lastSpecular)
-                    {
-                        misWeight = Mis2(lastPdfW, directPdfW * lightPickProb);
-                    }
-
-                    color += pathWeight * misWeight * contrib;
-                    break;
-                }
-
-                Vec3f hitPoint = ray.org + ray.dir * isect.dist;
-                isect.dist += EPS_RAY;
-
-                BSDF<false> bsdf(ray, isect, mScene);
-                if(!bsdf.IsValid())
-                    break;
-
-                // directly hit some light, lights do not reflect
-                if(isect.lightID >= 0)
-                {
-                    if(pathLength < mMinPathLength)
-                        break;
-
-                    const AbstractLight *light = mScene.GetLightPtr(isect.lightID);
-                    float directPdfA;
-                    Vec3f contrib = light->GetRadiance(mScene.mSceneSphere,
-                        ray.dir, hitPoint, &directPdfA);
-                    if(IsZero(contrib))
-                        break;
-
-                    float misWeight = 1.f;
-                    if(pathLength > 1 && !lastSpecular)
-                    {
-                        const float directPdfW = PdfAtoW(directPdfA, isect.dist,
-                            bsdf.CosThetaFix());
-                        misWeight = Mis2(lastPdfW, directPdfW * lightPickProb);
-                    }
-
-                    color += pathWeight * misWeight * contrib;
-                    break;
-                }
-
-                if(pathLength >= mMaxPathLength)
-                    break;
-
-                if(bsdf.ContinuationProb() == 0)
-                    break;
-
-                // next event estimation
-                if(!bsdf.IsDelta() && pathLength + 1 >= mMinPathLength)
-                {
-                    int lightID = int(mRng.GetFloat() * lightCount);
-                    const AbstractLight *light = mScene.GetLightPtr(lightID);
-
-                    Vec3f directionToLight;
-                    float distance, directPdfW;
-                    Vec3f radiance = light->Illuminate(mScene.mSceneSphere, hitPoint,
-                        mRng.GetVec2f(), directionToLight, distance, directPdfW);
-
-                    if(!IsZero(radiance))
-                    {
-                        float bsdfPdfW, cosThetaOut;
-                        const Vec3f factor = bsdf.Evaluate(mScene,
-                            directionToLight, cosThetaOut, &bsdfPdfW);
-
-                        if(!IsZero(factor))
-                        {
-                            float weight = 1.f;
-                            if(!light->IsDelta())
-                            {
-                                const float contProb = bsdf.ContinuationProb();
-                                bsdfPdfW *= contProb;
-                                weight = Mis2(directPdfW * lightPickProb, bsdfPdfW);
-                            }
-
-                            Vec3f contrib = (weight * cosThetaOut / (lightPickProb * directPdfW)) *
-                                (radiance * factor);
-
-                            if(!mScene.Occluded(hitPoint, directionToLight, distance))
-                            {
-                                color += pathWeight * contrib;
-                            }
-                        }
-                    }
-                }
-
-                // continue random walk
-                {
-                    Vec3f rndTriplet = mRng.GetVec3f();
-                    float pdf, cosThetaOut;
-                    uint  sampledEvent;
-
-                    Vec3f factor = bsdf.Sample(mScene, rndTriplet, ray.dir,
-                        pdf, cosThetaOut, &sampledEvent);
-
-                    if(IsZero(factor))
-                        break;
-
-                    // Russian roulette
-                    const float contProb = bsdf.ContinuationProb();
-
-                    lastSpecular = (sampledEvent & BSDF<true>::kSpecular) != 0;
-                    lastPdfW     = pdf * contProb;
-
-                    if(contProb < 1.f)
-                    {
-                        if(mRng.GetFloat() > contProb)
-                        {
-                            break;
-                        }
-                        pdf *= contProb;
-                    }
-
-                    pathWeight *= factor * (cosThetaOut / pdf);
-                    // We offset ray origin instead of setting tmin due to numeric
-                    // issues in ray-sphere intersection. The isect.dist has to be
-                    // extended by this EPS_RAY after hitpoint is determined
-                    ray.org    = hitPoint + EPS_RAY * ray.dir;
-                    ray.tmin   = 0.f;
-                    isect.dist = 1e36f;
-                }
-            }
-            mFramebuffer.AddColor(sample, color);
-        }
+        TracePathBlock(uint(resX * resY), uint(aIteration), mMaxPathLength, 1);
 
         mIterations++;
     }
 
-private:
+    // All pixels; is executed on GPU in the generated class
+    virtual void TracePathBlock(uint tid, uint aIteration, uint aMaxDepth, uint a_passNum)
+    {
+        #pragma omp parallel for
+        for(int pixID = 0; pixID < int(tid); pixID++)
+            TracePath(uint(pixID), aIteration, aMaxDepth);
+    }
+
+    // Path of one pixel. On GPU the kernels are separate shaders (wavefront) or parts of one shader (megakernel)
+    void TracePath(uint tid, uint aIteration, uint aMaxDepth)
+    {
+        PathState state;
+        Ray       ray;
+        Isect     isect;
+        Rng       rng;
+        uint      hit;
+
+        kernel_GeneratePath(tid, aIteration, &state, &ray, &rng);
+
+        for(uint depth = 0; depth < aMaxDepth; depth++)
+        {
+            kernel_RayTrace(tid, &ray, &isect, &hit);
+            if(!kernel_NextBounce(tid, &hit, &isect, &state, &ray, &rng))
+                break;
+        }
+
+        kernel_AddColor(tid, &state);
+    }
+
+protected:
+
+    struct PathState
+    {
+        Vec2f sample;
+        Vec3f pathWeight;
+        Vec3f color;
+        uint  pathLength;
+        float lastPdfW;
+        bool  lastSpecular;
+    };
+
+    void kernel_GeneratePath(uint tid, uint aIteration, PathState* aState, Ray* aRay, Rng* aRng)
+    {
+        const int resX = int(mCamera.mResolution.x);
+        const int pixID = int(tid);
+        Rng rng = PathRng(tid, aIteration, 0);
+
+        const int x = pixID % resX;
+        const int y = pixID / resX;
+
+        const Vec2f sample = Vec2f(float(x), float(y)) + rng.GetVec2f();
+
+        Ray   ray = mCamera.GenerateRay(sample);
+
+        PathState state;
+        state.sample       = sample;
+        state.pathWeight   = Vec3f(1.f);
+        state.color        = Vec3f(0.f);
+        state.pathLength   = 1;
+        state.lastSpecular = true;
+        state.lastPdfW     = 1;
+
+        *aState = state;
+        *aRay   = ray;
+        *aRng   = rng;
+    }
+
+    void kernel_RayTrace(uint tid, const Ray* aRay, Isect* aIsect, uint* aHit)
+    {
+        const Ray ray = *aRay;
+        Isect isect;
+        isect.dist = 1e36f;
+
+        *aHit   = Intersect(ray, isect) ? 1 : 0;
+        *aIsect = isect;
+    }
+
+    bool kernel_NextBounce(uint tid, const uint* aHit, const Isect* aIsect, PathState* aState, Ray* aRay, Rng* aRng)
+    {
+        PathState state = *aState;
+        Ray       ray   = *aRay;
+        Isect     isect = *aIsect;
+        Rng       rng   = *aRng;
+
+        const bool next = NextBounce(*aHit != 0, ray, isect, rng, state.pathWeight, state.color,
+            state.pathLength, state.lastSpecular, state.lastPdfW);
+
+        *aState = state;
+        *aRay   = ray;
+        *aRng   = rng;
+        return next;
+    }
+
+    void kernel_AddColor(uint tid, const PathState* aState)
+    {
+        AddColor(aState->sample, aState->color);
+    }
+
+    // One step of the path (the body of the path loop of the original code); returns false for termination
+    bool NextBounce(
+        bool  aHit,
+        Ray   &ray,
+        Isect &isect,
+        Rng   &rng,
+        Vec3f &pathWeight,
+        Vec3f &color,
+        uint  &pathLength,
+        bool  &lastSpecular,
+        float &lastPdfW)
+    {
+        // We sample lights uniformly
+        const int   lightCount    = GetLightCount();
+        const float lightPickProb = 1.f / lightCount;
+
+        if(!aHit)
+        {
+            if(pathLength < mMinPathLength)
+                return false;
+
+            if(!HasBackground())
+                return false;
+            const AbstractLight background = GetLight(mBackgroundID);
+            // For background we cheat with the A/W suffixes,
+            // and GetRadiance actually returns W instead of A
+            float directPdfW;
+            Vec3f contrib = background.GetRadiance(mSceneSphere,
+                ray.dir, Vec3f(0.f), &directPdfW);
+            if(IsZero(contrib))
+                return false;
+
+            float misWeight = 1.f;
+            if(pathLength > 1 && !lastSpecular)
+            {
+                misWeight = Mis2(lastPdfW, directPdfW * lightPickProb);
+            }
+
+            color += pathWeight * misWeight * contrib;
+            return false;
+        }
+
+        Vec3f hitPoint = ray.org + ray.dir * isect.dist;
+        isect.dist += EPS_RAY;
+
+        BSDF bsdf(ray, isect, GetMaterial(isect.matID), false);
+        if(!bsdf.IsValid())
+            return false;
+
+        // directly hit some light, lights do not reflect
+        if(isect.lightID >= 0)
+        {
+            if(pathLength < mMinPathLength)
+                return false;
+
+            const AbstractLight light = GetLight(isect.lightID);
+            float directPdfA;
+            Vec3f contrib = light.GetRadiance(mSceneSphere,
+                ray.dir, hitPoint, &directPdfA);
+            if(IsZero(contrib))
+                return false;
+
+            float misWeight = 1.f;
+            if(pathLength > 1 && !lastSpecular)
+            {
+                const float directPdfW = PdfAtoW(directPdfA, isect.dist,
+                    bsdf.CosThetaFix());
+                misWeight = Mis2(lastPdfW, directPdfW * lightPickProb);
+            }
+
+            color += pathWeight * misWeight * contrib;
+            return false;
+        }
+
+        if(pathLength >= mMaxPathLength)
+            return false;
+
+        if(bsdf.ContinuationProb() == 0)
+            return false;
+
+        // next event estimation
+        if(!bsdf.IsDelta() && pathLength + 1 >= mMinPathLength)
+        {
+            int lightID = int(rng.GetFloat() * lightCount);
+            const AbstractLight light = GetLight(lightID);
+
+            Vec3f directionToLight;
+            float distance, directPdfW;
+            Vec3f radiance = light.Illuminate(mSceneSphere, hitPoint,
+                rng.GetVec2f(), directionToLight, distance, directPdfW);
+
+            if(!IsZero(radiance))
+            {
+                float bsdfPdfW, cosThetaOut;
+                const Vec3f factor = bsdf.Evaluate(
+                    directionToLight, cosThetaOut, &bsdfPdfW);
+
+                if(!IsZero(factor))
+                {
+                    float weight = 1.f;
+                    if(!light.IsDelta())
+                    {
+                        const float contProb = bsdf.ContinuationProb();
+                        bsdfPdfW *= contProb;
+                        weight = Mis2(directPdfW * lightPickProb, bsdfPdfW);
+                    }
+
+                    Vec3f contrib = (weight * cosThetaOut / (lightPickProb * directPdfW)) *
+                        (radiance * factor);
+
+                    if(!Occluded(hitPoint, directionToLight, distance))
+                    {
+                        color += pathWeight * contrib;
+                    }
+                }
+            }
+        }
+
+        // continue random walk
+        {
+            Vec3f rndTriplet = rng.GetVec3f();
+            float pdf, cosThetaOut;
+            uint  sampledEvent;
+
+            Vec3f factor = bsdf.Sample(rndTriplet, ray.dir,
+                pdf, cosThetaOut, &sampledEvent);
+
+            if(IsZero(factor))
+                return false;
+
+            // Russian roulette
+            const float contProb = bsdf.ContinuationProb();
+
+            lastSpecular = (sampledEvent & BSDF::kSpecular) != 0;
+            lastPdfW     = pdf * contProb;
+
+            if(contProb < 1.f)
+            {
+                if(rng.GetFloat() > contProb)
+                {
+                    return false;
+                }
+                pdf *= contProb;
+            }
+
+            pathWeight *= factor * (cosThetaOut / pdf);
+            // We offset ray origin instead of setting tmin due to numeric
+            // issues in ray-sphere intersection. The isect.dist has to be
+            // extended by this EPS_RAY after hitpoint is determined
+            ray.org    = hitPoint + EPS_RAY * ray.dir;
+            ray.tmin   = 0.f;
+            isect.dist = 1e36f;
+        }
+
+        ++pathLength;
+        return true;
+    }
 
     // Mis power (1 for balance heuristic)
     float Mis(float aPdf) const
@@ -230,9 +322,6 @@ private:
         return Mis(aSamplePdf) / (Mis(aSamplePdf) + Mis(aOtherPdf));
     }
 
-private:
-
-    Rng mRng;
 };
 
 #endif //__PATHTRACER_H__
