@@ -268,6 +268,7 @@ public:
         mMaxLightVertices = std::max(1u, mMaxPathLength - 1);
         mLightVertexCount.resize(pathCount, 0);
         mLightVertices.resize((mUseVC || mUseVM) ? pathCount * mMaxLightVertices : 1);
+        mLightVertexPos.resize(mUseVM ? pathCount * mMaxLightVertices : 1);
 
         // The number of cells is somewhat arbitrary, but seems to work ok
         mCellEnds.resize(mUseVM ? pathCount : 1);
@@ -530,6 +531,8 @@ protected:
 
             const uint vertexIdx = mLightVertexCount[aPathIdx]++;
             mLightVertices[aPathIdx * mMaxLightVertices + vertexIdx] = lightVertex;
+            if(mUseVM)
+                mLightVertexPos[aPathIdx * mMaxLightVertices + vertexIdx] = LiteMath::to_float4(hitPoint, 0.f);
         }
 
         // Connect to camera, unless BSDF is purely specular
@@ -770,7 +773,7 @@ protected:
         {
             if(IsLightVertexValid(i))
             {
-                const LiteMath::float4 pos = LiteMath::to_float4(mLightVertices[i].GetPosition(), 0.f);
+                const LiteMath::float4 pos = mLightVertexPos[i];
                 mBBoxMin = LiteMath::min(mBBoxMin, pos);
                 mBBoxMax = LiteMath::max(mBBoxMax, pos);
             }
@@ -791,7 +794,7 @@ protected:
         {
             if(IsLightVertexValid(i))
             {
-                const Vec3f &pos = mLightVertices[i].GetPosition();
+                const Vec3f pos = LiteMath::to_float3(mLightVertexPos[i]);
                 InterlockedAdd(mCellEnds[GetCellIndex(pos)], 1);
             }
         }
@@ -804,7 +807,7 @@ protected:
         {
             if(IsLightVertexValid(i))
             {
-                const Vec3f &pos = mLightVertices[i].GetPosition();
+                const Vec3f pos = LiteMath::to_float3(mLightVertexPos[i]);
                 int targetIdx = 0;
                 InterlockedAdd(mCellEnds[GetCellIndex(pos)], 1, targetIdx);
                 mIndices[targetIdx] = int(i);
@@ -864,13 +867,11 @@ protected:
             for(; activeRange.x < activeRange.y; activeRange.x++)
             {
                 const int particleIndex   = mIndices[activeRange.x];
-                const LightVertex &particle = mLightVertices[particleIndex];
-
                 const float distSqr =
-                    LenSqr(queryPos - particle.GetPosition());
+                    LenSqr(queryPos - LiteMath::to_float3(mLightVertexPos[particleIndex]));
 
                 if(distSqr <= mRadiusSqr)
-                    contrib += MergeVertex(particle, aCameraBsdf, aCameraState);
+                    contrib += MergeVertex(mLightVertices[particleIndex], aCameraBsdf, aCameraState);
             }
         }
 
@@ -1386,6 +1387,7 @@ protected:
     // Light vertices of path [x] are stored in slots [x*mMaxLightVertices, x*mMaxLightVertices + mLightVertexCount[x])
     uint                     mMaxLightVertices;
     std::vector<LightVertex> mLightVertices;    //!< Stored light vertices
+    std::vector<LiteMath::float4> mLightVertexPos; //!< Positions of light vertices for the hash grid (compact for random reads)
     std::vector<uint>        mLightVertexCount; //!< Number of light vertices of each light path
 
     // Hash grid

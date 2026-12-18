@@ -31,8 +31,14 @@ if(SMALLVCM_GPU)
   target_link_libraries(CrossRT PUBLIC volk::volk)
 endif()
 
+# LiteScene: loading of scenes with meshes (OBJ, Hydra XML), host code only
+set(LITESCENE "${KSLICER_DIR}/apps/LiteScene")
+add_library(smallvcm_litescene STATIC
+  ${LITESCENE}/hydraxml.cpp ${LITESCENE}/cmesh4.cpp ${LITESCENE}/mesh_load_obj.cpp
+  ${LITESCENE}/3rd_party/pugixml.cpp ${LITESCENE}/3rd_party/tinyexr/miniz.c)
+
 add_executable(smallvcm src/smallvcm.cpp)
-target_link_libraries(smallvcm PRIVATE CrossRT)
+target_link_libraries(smallvcm PRIVATE CrossRT smallvcm_litescene)
 
 if(USE_OPENMP)
   find_package(OpenMP REQUIRED)
@@ -53,10 +59,8 @@ if(SMALLVCM_GPU)
     ${VKUTILS}/vk_context.cpp ${VKUTILS}/vk_alloc_simple.cpp ${VKUTILS}/vk_pipeline.cpp
     ${VKUTILS}/vk_descriptor_sets.cpp ${VKUTILS}/ray_tracing/vk_rt_utils.cpp ${VKUTILS}/geom/vk_mesh.cpp
     ${VKUTILS}/geom/cmesh.cpp ${VKUTILS}/external/samplers_vk.cpp
-    ${KSLICER_DIR}/apps/LiteScene/scene_mgr.cpp ${KSLICER_DIR}/apps/LiteScene/hydraxml.cpp   # SceneManager of VulkanRTX
-    ${KSLICER_DIR}/apps/LiteScene/cmesh4.cpp ${KSLICER_DIR}/apps/LiteScene/3rd_party/pugixml.cpp
-    ${KSLICER_DIR}/apps/LiteScene/3rd_party/tinyexr/miniz.c ${KSLICER_DIR}/apps/LiteMath/Image2d.cpp)
-  target_link_libraries(smallvcm_vkutils PUBLIC volk::volk)
+    ${LITESCENE}/scene_mgr.cpp ${KSLICER_DIR}/apps/LiteMath/Image2d.cpp)   # SceneManager of VulkanRTX
+  target_link_libraries(smallvcm_vkutils PUBLIC volk::volk smallvcm_litescene)
 
   foreach(variant ${SMALLVCM_GPU_VARIANTS})
     set(gen_sources "")
@@ -69,6 +73,9 @@ if(SMALLVCM_GPU)
     endforeach()
     add_executable(smallvcm_${variant} src/smallvcm.cpp gpu/gpu_renderer.cpp ${gen_sources})
     target_compile_definitions(smallvcm_${variant} PRIVATE SMALLVCM_GPU USE_VULKAN)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+      target_compile_options(smallvcm_${variant} PRIVATE -Wno-attributes)
+    endif()
     target_link_libraries(smallvcm_${variant} PRIVATE CrossRT smallvcm_vkutils ${CMAKE_DL_LIBS})
     if(USE_OPENMP)
       target_link_libraries(smallvcm_${variant} PRIVATE OpenMP::OpenMP_CXX)

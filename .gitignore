@@ -12,3 +12,4 @@ __pycache__/
 /gpu/*/*/shaders_generated/
 /gpu/*/*/include/
 /gpu/*/*/gen.log
+/scenes/

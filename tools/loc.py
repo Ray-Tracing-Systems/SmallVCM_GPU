@@ -16,7 +16,7 @@ GROUPS = [
   ("VertexCM (LT, PPM, BPM, BPT, VCM)", ["vertexcm.h", "hashgrid.h"]),
   ("Shared (scene, BSDF, lights, math)", ["bsdf.h", "camera.h", "frame.h", "geometry.h", "lights.h", "materials.h",
                                           "math.h", "ray.h", "renderer.h", "rng.h", "scene.h", "utils.h"]),
-  ("Host only (main, config, output)",  ["smallvcm.cpp", "config.h", "framebuffer.h", "html_writer.h"]),
+  ("Host only (main, config, output)",  ["smallvcm.cpp", "config.h", "framebuffer.h", "html_writer.h", "scene_loaders.h"]),
 ]
 CLASSES  = [("eyelight", "EyeLight (EL)"), ("pathtracer", "PathTracer (PT)"),
             ("vertexcm", "VertexCM (LT, PPM, BPM, BPT, VCM)")]
@@ -233,11 +233,16 @@ def main():
   ap.add_argument("--base", default="854b673", help="commit of the original code (after renaming files, step 1)")
   ap.add_argument("--cloc", default=os.environ.get("CLOC", "cloc"))
   ap.add_argument("--tex", help="write LaTeX tables to this file")
+  ap.add_argument("--json", help="write per-algorithm lines to this file (for tools/loc_bdpm.py)")
   a = ap.parse_args()
   r = count(a)
   markdown(r)
   if a.tex:
     tex(r, a.tex)
+  if a.json:
+    with open(a.json, "w") as f:
+      json.dump({"algo": {alg: tot for alg, _, _, tot in algo_rows(r)},
+                 "host_only": r["input"][4]["final"], "total": sum(d["final"] for d in r["input"])}, f)
 
 if __name__ == "__main__":
   main()
