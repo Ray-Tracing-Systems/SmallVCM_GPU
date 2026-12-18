@@ -390,7 +390,7 @@ public:
         Vec3f bboxMax(-1e36f);
         mGeometry->GrowBBox(bboxMin, bboxMax);
 
-        const float radius2 = (bboxMax - bboxMin).LenSqr();
+        const float radius2 = LenSqr(bboxMax - bboxMin);
 
         mSceneSphere.mSceneCenter = (bboxMax + bboxMin) * 0.5f;
         mSceneSphere.mSceneRadius = std::sqrt(radius2) * 0.5f;

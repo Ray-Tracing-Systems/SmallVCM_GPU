@@ -26,123 +26,33 @@
 #define __MATH_H__
 
 #include <cmath>
+#include "LiteMath.h"
 // for portability issues
 #define PI_F     3.14159265358979f
 #define INV_PI_F (1.f / PI_F)
 
-template<typename T>
-T Sqr(const T& a) { return a*a; }
+inline float Sqr(float a) { return a*a; }
 
 typedef unsigned uint;
 
 //////////////////////////////////////////////////////////////////////////
-// Math section
-template<typename T>
-class Vec2x
-{
-public:
+// Math section: LiteMath vectors, which are translated to native vectors of shading languages
 
-    Vec2x(){}
-    Vec2x(T a):x(a),y(a){}
-    Vec2x(T a, T b):x(a),y(b){}
+typedef LiteMath::float2 Vec2f;
+typedef LiteMath::int2   Vec2i;
+typedef LiteMath::float3 Vec3f;
+typedef LiteMath::int3   Vec3i;
 
-    const T& Get(int a) const { return reinterpret_cast<const T*>(this)[a]; }
-    T&       Get(int a)       { return reinterpret_cast<T*>(this)[a]; }
+inline float Dot(const Vec2f& a, const Vec2f& b) { return a.x * b.x + a.y * b.y; }
+inline float Dot(const Vec3f& a, const Vec3f& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
-    // unary minus
-    Vec2x<T> operator-() const
-    { Vec2x<T> res; for(int i=0; i<2; i++) res.Get(i) = -Get(i); return res; }
+inline Vec2f GetXY  (const Vec3f& a) { return Vec2f(a.x, a.y); }
+inline float MaxComp(const Vec3f& a) { return std::max(std::max(a.x, a.y), a.z); }
+inline bool  IsZero (const Vec3f& a) { return a.x == 0 && a.y == 0 && a.z == 0; }
+inline float LenSqr (const Vec3f& a) { return Dot(a, a); }
+inline float Length (const Vec3f& a) { return std::sqrt(LenSqr(a)); }
 
-    // binary operations
-    friend Vec2x<T> operator+(const Vec2x& a, const Vec2x& b)
-    { Vec2x<T> res; for(int i=0; i<2; i++) res.Get(i) = a.Get(i) + b.Get(i); return res; }
-    friend Vec2x<T> operator-(const Vec2x& a, const Vec2x& b)
-    { Vec2x<T> res; for(int i=0; i<2; i++) res.Get(i) = a.Get(i) - b.Get(i); return res; }
-    friend Vec2x<T> operator*(const Vec2x& a, const Vec2x& b)
-    { Vec2x<T> res; for(int i=0; i<2; i++) res.Get(i) = a.Get(i) * b.Get(i); return res; }
-    friend Vec2x<T> operator/(const Vec2x& a, const Vec2x& b)
-    { Vec2x<T> res; for(int i=0; i<2; i++) res.Get(i) = a.Get(i) / b.Get(i); return res; }
-
-    Vec2x<T>& operator+=(const Vec2x& a)
-    { for(int i=0; i<2; i++) Get(i) += a.Get(i); return *this;}
-    Vec2x<T>& operator-=(const Vec2x& a)
-    { for(int i=0; i<2; i++) Get(i) -= a.Get(i); return *this;}
-    Vec2x<T>& operator*=(const Vec2x& a)
-    { for(int i=0; i<2; i++) Get(i) *= a.Get(i); return *this;}
-    Vec2x<T>& operator/=(const Vec2x& a)
-    { for(int i=0; i<2; i++) Get(i) /= a.Get(i); return *this;}
-
-    friend T Dot(const Vec2x& a, const Vec2x& b)
-    { T res(0); for(int i=0; i<2; i++) res += a.Get(i) * b.Get(i); return res; }
-
-public:
-
-    T x, y;
-};
-
-typedef Vec2x<float> Vec2f;
-typedef Vec2x<int>   Vec2i;
-
-template<typename T>
-class Vec3x
-{
-public:
-
-    Vec3x(){}
-    Vec3x(T a):x(a),y(a),z(a){}
-    Vec3x(T a, T b, T c):x(a),y(b),z(c){}
-
-    const T& Get(int a) const { return reinterpret_cast<const T*>(this)[a]; }
-    T&       Get(int a)       { return reinterpret_cast<T*>(this)[a]; }
-    Vec2x<T> GetXY() const    { return Vec2x<T>(x, y); }
-    T        Max()   const    { T res = Get(0); for(int i=1; i<3; i++) res = std::max(res, Get(i)); return res;}
-    
-    bool     IsZero() const
-    {
-        for(int i=0; i<3; i++)
-            if(Get(i) != 0)
-                return false;
-        return true;
-    }
-
-    // unary minus
-    Vec3x<T> operator-() const
-    { Vec3x<T> res; for(int i=0; i<3; i++) res.Get(i) = -Get(i); return res; }
-
-    // binary operations
-    friend Vec3x<T> operator+(const Vec3x& a, const Vec3x& b)
-    { Vec3x<T> res; for(int i=0; i<3; i++) res.Get(i) = a.Get(i) + b.Get(i); return res; }
-    friend Vec3x<T> operator-(const Vec3x& a, const Vec3x& b)
-    { Vec3x<T> res; for(int i=0; i<3; i++) res.Get(i) = a.Get(i) - b.Get(i); return res; }
-    friend Vec3x<T> operator*(const Vec3x& a, const Vec3x& b)
-    { Vec3x<T> res; for(int i=0; i<3; i++) res.Get(i) = a.Get(i) * b.Get(i); return res; }
-    friend Vec3x<T> operator/(const Vec3x& a, const Vec3x& b)
-    { Vec3x<T> res; for(int i=0; i<3; i++) res.Get(i) = a.Get(i) / b.Get(i); return res; }
-
-    Vec3x<T>& operator+=(const Vec3x& a)
-    { for(int i=0; i<3; i++) Get(i) += a.Get(i); return *this;}
-    Vec3x<T>& operator-=(const Vec3x& a)
-    { for(int i=0; i<3; i++) Get(i) -= a.Get(i); return *this;}
-    Vec3x<T>& operator*=(const Vec3x& a)
-    { for(int i=0; i<3; i++) Get(i) *= a.Get(i); return *this;}
-    Vec3x<T>& operator/=(const Vec3x& a)
-    { for(int i=0; i<3; i++) Get(i) /= a.Get(i); return *this;}
-
-    friend T Dot(const Vec3x& a, const Vec3x& b)
-    { T res(0); for(int i=0; i<3; i++) res += a.Get(i) * b.Get(i); return res; }
-
-    float    LenSqr() const   { return Dot(*this, *this);   }
-    float    Length() const   { return std::sqrt(LenSqr()); }
-
-public:
-
-    T x, y, z;
-};
-
-typedef Vec3x<float> Vec3f;
-typedef Vec3x<int>   Vec3i;
-
-Vec3f Cross(
+inline Vec3f Cross(
     const Vec3f &a,
     const Vec3f &b)
 {
@@ -153,7 +63,7 @@ Vec3f Cross(
     return res;
 }
 
-Vec3f Normalize(const Vec3f& a)
+inline Vec3f Normalize(const Vec3f& a)
 {
     const float lenSqr = Dot(a, a);
     const float len    = std::sqrt(lenSqr);
@@ -184,42 +94,21 @@ public:
     void SetRow(int r, const Vec3f &a, float b)
     {
         for(int i=0; i<3; i++)
-            Get(r, i) = a.Get(i);
+            Get(r, i) = a[i];
 
         Get(r, 3) = b;
     }
 
-    Vec3f TransformVector(const Vec3f& aVec) const
-    {
-        Vec3f res(0);
-        for(int r=0; r<3; r++)
-            for(int c=0; c<3; c++)
-                res.Get(r) += aVec.Get(c) * Get(r, c);
-
-        return res;
-    }
-
+    // m_row_col fields are used instead of Get(r,c), because 'reinterpret_cast' can not be translated to shaders
     Vec3f TransformPoint(const Vec3f& aVec) const
     {
-        float w = Get(3,3);
-
-        for(int c=0; c<3; c++)
-            w += Get(3, c) * aVec.Get(c);
-
+        const float w    = m33 + m30 * aVec.x + m31 * aVec.y + m32 * aVec.z;
         const float invW = 1.f / w;
 
-        Vec3f res(0);
-
-        for(int r=0; r<3; r++)
-        {
-            res.Get(r) = Get(r, 3);
-
-            for(int c=0; c<3; c++)
-                res.Get(r) += aVec.Get(c) * Get(r, c);
-
-            res.Get(r) *= invW;
-        }
-        return res;
+        return Vec3f(
+            m03 + aVec.x * m00 + aVec.y * m01 + aVec.z * m02,
+            m13 + aVec.x * m10 + aVec.y * m11 + aVec.z * m12,
+            m23 + aVec.x * m20 + aVec.y * m21 + aVec.z * m22) * invW;
     }
 
     static Mat4f Zero() { Mat4f res(0); return res; }
@@ -234,7 +123,7 @@ public:
     static Mat4f Scale(const Vec3f& aScale)
     {
         Mat4f res = Mat4f::Identity();
-        for(int i=0; i<3; i++) res.Get(i,i) = aScale.Get(i);
+        for(int i=0; i<3; i++) res.Get(i,i) = aScale[i];
         res.Get(3,3) = 1;
         return res;
     }
@@ -242,7 +131,7 @@ public:
     static Mat4f Translate(const Vec3f& aScale)
     {
         Mat4f res = Mat4f::Identity();
-        for(int i=0; i<3; i++) res.Get(i,3) = aScale.Get(i);
+        for(int i=0; i<3; i++) res.Get(i,3) = aScale[i];
         res.Get(3,3) = 1;
         return res;
     }
@@ -274,7 +163,7 @@ public:
     float m03, m13, m23, m33;
 };
 
-Mat4f operator*(const Mat4f& left, const Mat4f& right)
+inline Mat4f operator*(const Mat4f& left, const Mat4f& right)
 {
     Mat4f res(0);
     for(int row=0; row<4; row++)
@@ -287,7 +176,7 @@ Mat4f operator*(const Mat4f& left, const Mat4f& right)
 
 // Code for inversion taken from:
 // http://stackoverflow.com/questions/1148309/inverting-a-4x4-matrix
-Mat4f Invert(const Mat4f& aMatrix)
+inline Mat4f Invert(const Mat4f& aMatrix)
 {
     const float *m = aMatrix.GetPtr();
     float inv[16], det;

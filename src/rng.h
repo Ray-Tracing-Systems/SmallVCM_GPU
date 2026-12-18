@@ -27,64 +27,19 @@
 
 #include <vector>
 #include <cmath>
-#include "renderer.h"
+#include "math.h"
 
-#if !defined(LEGACY_RNG)
-
-#include <random>
-class Rng
+//////////////////////////////////////////////////////////////////////////
+// TEA random number generator (former LEGACY_RNG). It needs only 2 integers of state,
+// so each light/camera path has its own generator, seeded by path index and iteration
+// (std::mt19937_64 can not be used in shaders).
+struct Rng
 {
-public:
-    Rng(int aSeed = 1234):
-        mRng(aSeed)
-    {}
-
-    int GetInt()
+    Rng(int aSeed = 1234)
     {
-        return mDistInt(mRng);
+        Reset(uint(aSeed), 5678);
     }
 
-    uint GetUint()
-    {
-        return mDistUint(mRng);
-    }
-
-    float GetFloat()
-    {
-        return mDistFloat(mRng);
-    }
-
-    Vec2f GetVec2f()
-    {
-        float a = GetFloat();
-        float b = GetFloat();
-
-        return Vec2f(a, b);
-    }
-
-    Vec3f GetVec3f()
-    {
-        float a = GetFloat();
-        float b = GetFloat();
-        float c = GetFloat();
-
-        return Vec3f(a, b, c);
-    }
-
-private:
-
-    std::mt19937_64 mRng;
-    std::uniform_int_distribution<int>    mDistInt;
-    std::uniform_int_distribution<uint>   mDistUint;
-    std::uniform_real_distribution<float> mDistFloat;
-};
-
-#else
-
-template<unsigned int rounds>
-class TeaImplTemplate
-{
-public:
     void Reset(
         uint aSeed0,
         uint aSeed1)
@@ -93,12 +48,12 @@ public:
         mState1 = aSeed1;
     }
 
-    uint GetImpl(void)
+    uint GetUint()
     {
         unsigned int sum=0;
         const unsigned int delta=0x9e3779b9U;
 
-        for (unsigned int i=0; i<rounds; i++)
+        for (unsigned int i=0; i<6; i++)
         {
             sum+=delta;
             mState0+=((mState1<<4)+0xa341316cU) ^ (mState1+sum) ^ ((mState1>>5)+0xc8013ea4U);
@@ -106,28 +61,6 @@ public:
         }
 
         return mState0;
-    }
-
-private:
-
-    uint mState0, mState1;
-};
-
-typedef TeaImplTemplate<6>  TeaImpl;
-
-template<typename RandomImpl>
-class RandomBase
-{
-public:
-
-    RandomBase(int aSeed = 1234)
-    {
-        mImpl.Reset(uint(aSeed), 5678);
-    }
-
-    uint  GetUint()
-    {
-        return getImpl();
     }
 
     float GetFloat()
@@ -151,36 +84,7 @@ public:
         return Vec3f(a, b, c);
     }
 
-    //////////////////////////////////////////////////////////////////////////
-    void StoreState(
-        uint *oState1,
-        uint *oState2)
-    {
-        mImpl.StoreState(oState1, oState2);
-    }
-
-    void LoadState(
-        uint aState1,
-        uint aState2,
-        uint aDimension)
-    {
-        mImpl.LoadState(aState1, aState2, aDimension);
-    }
-
-protected:
-
-    uint getImpl(void)
-    {
-        return mImpl.GetImpl();
-    }
-
-private:
-
-    RandomImpl mImpl;
+    uint mState0, mState1;
 };
-
-typedef RandomBase<TeaImpl> Rng;
-
-#endif
 
 #endif //__RNG_H__

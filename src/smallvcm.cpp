@@ -277,9 +277,6 @@ void FullReport(const Config &aConfig)
 
 int main(int argc, const char *argv[])
 {
-    // Warns when not using C++11 Mersenne Twister
-    PrintRngWarning();
-
     // Setups config based on command line
     Config config;
     ParseCommandline(argc, argv, config);

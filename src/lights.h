@@ -123,7 +123,7 @@ public:
         e2 = aP2 - aP0;
 
         Vec3f normal = Cross(e1, e2);
-        float len    = normal.Length();
+        float len    = Length(normal);
         mInvArea     = 2.f / len;
         mFrame.SetFromZ(normal);
     }
@@ -142,7 +142,7 @@ public:
         const Vec3f lightPoint = p0 + e1 * uv.x + e2 * uv.y;
 
         oDirectionToLight     = lightPoint - aReceivingPosition;
-        const float distSqr   = oDirectionToLight.LenSqr();
+        const float distSqr   = LenSqr(oDirectionToLight);
         oDistance             = std::sqrt(distSqr);
         oDirectionToLight     = oDirectionToLight / oDistance;
 
@@ -205,7 +205,7 @@ public:
         const float cosOutL = std::max(0.f, Dot(mFrame.Normal(), -aRayDirection));
 
         if(cosOutL == 0)
-            return Vec3f(0);
+            return Vec3f(0.f);
 
         if(oDirectPdfA)
             *oDirectPdfA = mInvArea;
@@ -300,7 +300,7 @@ public:
         float             *oDirectPdfA = NULL,
         float             *oEmissionPdfW = NULL) const
     {
-        return Vec3f(0);
+        return Vec3f(0.f);
     }
 
     // Whether the light has a finite extent (area, point) or not (directional, env. map)
@@ -337,7 +337,7 @@ public:
         float             *oCosAtLight = NULL) const
     {
         oDirectionToLight   = mPosition - aReceivingPosition;
-        const float distSqr = oDirectionToLight.LenSqr();
+        const float distSqr = LenSqr(oDirectionToLight);
         oDirectPdfW         = distSqr;
         oDistance           = std::sqrt(distSqr);
         oDirectionToLight   = oDirectionToLight / oDistance;
@@ -381,7 +381,7 @@ public:
         float             *oDirectPdfA = NULL,
         float             *oEmissionPdfW = NULL) const
     {
-        return Vec3f(0);
+        return Vec3f(0.f);
     }
     
     // Whether the light has a finite extent (area, point) or not (directional, env. map)

@@ -9,19 +9,17 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 option(USE_OPENMP "Use OpenMP for multithreaded rendering on CPU" ON)
-option(LEGACY_RNG "Use TEA-based random number generator instead of std::mt19937_64" OFF)
+
+set(KSLICER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../kernel_slicer" CACHE PATH "kernel_slicer repository (LiteMath, CrossRT)")
 
 add_executable(smallvcm src/smallvcm.cpp)
+target_include_directories(smallvcm PRIVATE "${KSLICER_DIR}/apps/LiteMath")
 
 if(USE_OPENMP)
   find_package(OpenMP REQUIRED)
   target_link_libraries(smallvcm PRIVATE OpenMP::OpenMP_CXX)
 else()
   target_compile_definitions(smallvcm PRIVATE NO_OMP)
-endif()
-
-if(LEGACY_RNG)
-  target_compile_definitions(smallvcm PRIVATE LEGACY_RNG)
 endif()
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

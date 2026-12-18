@@ -43,10 +43,10 @@ public:
 
     void Reset()
     {
-        mDiffuseReflectance = Vec3f(0);
-        mPhongReflectance   = Vec3f(0);
+        mDiffuseReflectance = Vec3f(0.f);
+        mPhongReflectance   = Vec3f(0.f);
         mPhongExponent      = 1.f;
-        mMirrorReflectance  = Vec3f(0);
+        mMirrorReflectance  = Vec3f(0.f);
         mIOR = -1.f;
     }
 

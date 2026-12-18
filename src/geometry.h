@@ -163,8 +163,8 @@ public:
         {
             for(int j=0; j<3; j++)
             {
-                aoBBoxMin.Get(j) = std::min(aoBBoxMin.Get(j), p[i].Get(j));
-                aoBBoxMax.Get(j) = std::max(aoBBoxMax.Get(j), p[i].Get(j));
+                aoBBoxMin[j] = std::min(aoBBoxMin[j], p[i][j]);
+                aoBBoxMax[j] = std::max(aoBBoxMax[j], p[i][j]);
             }
         }
     }
@@ -246,14 +246,14 @@ public:
             Vec3f half(radius);
 
             for(int j=0; j<3; j++)
-                if(i & (1 << j)) half.Get(j) = -half.Get(j);
+                if(i & (1 << j)) half[j] = -half[j];
             
             p += half;
 
             for(int j=0; j<3; j++)
             {
-                aoBBoxMin.Get(j) = std::min(aoBBoxMin.Get(j), p.Get(j));
-                aoBBoxMax.Get(j) = std::max(aoBBoxMax.Get(j), p.Get(j));
+                aoBBoxMin[j] = std::min(aoBBoxMin[j], p[j]);
+                aoBBoxMax[j] = std::max(aoBBoxMax[j], p[j]);
             }
         }
     }

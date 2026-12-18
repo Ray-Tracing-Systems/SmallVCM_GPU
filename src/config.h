@@ -180,17 +180,6 @@ inline int SizeOfArray( const T(&)[ N ] )
     return int(N);
 }
 
-void PrintRngWarning()
-{
-#if defined(LEGACY_RNG)
-    printf("The code was compiled with LEGACY_RNG.\n");
-    printf("It will be using Tiny Encryption Algorithm-based"
-        "random number generator.\n");
-    printf("This is worse than the Mersenne Twister from C++11.\n");
-    printf("Undefine LEGACY_RNG to use it.\n\n");
-#endif
-}
-
 void PrintHelp(const char *argv[])
 {
     printf("\n");

@@ -33,14 +33,14 @@
 #define EPS_RAY    1e-3f
 
 // sRGB luminance
-float Luminance(const Vec3f& aRGB)
+inline float Luminance(const Vec3f& aRGB)
 {
     return 0.212671f * aRGB.x +
         0.715160f * aRGB.y +
         0.072169f * aRGB.z;
 }
 
-float FresnelDielectric(
+inline float FresnelDielectric(
     float aCosInc,
     float mIOR)
 {
@@ -74,7 +74,7 @@ float FresnelDielectric(
 }
 
 // reflect vector through (0,0,1)
-Vec3f ReflectLocal(const Vec3f& aVector)
+inline Vec3f ReflectLocal(const Vec3f& aVector)
 {
     return Vec3f(-aVector.x, -aVector.y, aVector.z);
 }
@@ -82,7 +82,7 @@ Vec3f ReflectLocal(const Vec3f& aVector)
 //////////////////////////////////////////////////////////////////////////
 // Cosine lobe hemisphere sampling
 
-Vec3f SamplePowerCosHemisphereW(
+inline Vec3f SamplePowerCosHemisphereW(
     const Vec2f  &aSamples,
     const float  aPower,
     float        *oPdfW)
@@ -102,7 +102,7 @@ Vec3f SamplePowerCosHemisphereW(
         term2);
 }
 
-float PowerCosHemispherePdfW(
+inline float PowerCosHemispherePdfW(
     const Vec3f  &aNormal,
     const Vec3f  &aDirection,
     const float  aPower)
@@ -116,7 +116,7 @@ float PowerCosHemispherePdfW(
 //////////////////////////////////////////////////////////////////////////
 // Disc sampling
 
-Vec2f SampleConcentricDisc(
+inline Vec2f SampleConcentricDisc(
     const Vec2f &aSamples)
 {
     float phi, r;
@@ -161,7 +161,7 @@ Vec2f SampleConcentricDisc(
     return res;
 }
 
-float ConcentricDiscPdfA()
+inline float ConcentricDiscPdfA()
 {
     return INV_PI_F;
 }
@@ -170,7 +170,7 @@ float ConcentricDiscPdfA()
 //////////////////////////////////////////////////////////////////////////
 /// Sample direction in the upper hemisphere with cosine-proportional pdf
 /** The returned PDF is with respect to solid angle measure */
-Vec3f SampleCosHemisphereW(
+inline Vec3f SampleCosHemisphereW(
     const Vec2f  &aSamples,
     float        *oPdfW)
 {
@@ -190,7 +190,7 @@ Vec3f SampleCosHemisphereW(
     return ret;
 }
 
-float CosHemispherePdfW(
+inline float CosHemispherePdfW(
     const Vec3f  &aNormal,
     const Vec3f  &aDirection)
 {
@@ -199,7 +199,7 @@ float CosHemispherePdfW(
 
 // Sample Triangle
 // returns barycentric coordinates
-Vec2f SampleUniformTriangle(const Vec2f &aSamples)
+inline Vec2f SampleUniformTriangle(const Vec2f &aSamples)
 {
     const float term = std::sqrt(aSamples.x);
 
@@ -209,7 +209,7 @@ Vec2f SampleUniformTriangle(const Vec2f &aSamples)
 //////////////////////////////////////////////////////////////////////////
 // Sphere sampling
 
-Vec3f SampleUniformSphereW(
+inline Vec3f SampleUniformSphereW(
     const Vec2f  &aSamples,
     float        *oPdfSA)
 {
@@ -230,7 +230,7 @@ Vec3f SampleUniformSphereW(
     return ret;
 }
 
-float UniformSpherePdfW()
+inline float UniformSpherePdfW()
 {
     //return (1.f / (4.f * PI_F));
     return INV_PI_F * 0.25f;
@@ -242,7 +242,7 @@ float UniformSpherePdfW()
 // WtoA = PdfW * cosine / distance_squared
 // AtoW = PdfA * distance_squared / cosine
 
-float PdfWtoA(
+inline float PdfWtoA(
     const float aPdfW,
     const float aDist,
     const float aCosThere)
@@ -250,7 +250,7 @@ float PdfWtoA(
     return aPdfW * std::abs(aCosThere) / Sqr(aDist);
 }
 
-float PdfAtoW(
+inline float PdfAtoW(
     const float aPdfA,
     const float aDist,
     const float aCosThere)

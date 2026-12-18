@@ -82,8 +82,8 @@ public:
                     // and GetRadiance actually returns W instead of A
                     float directPdfW;
                     Vec3f contrib = background->GetRadiance(mScene.mSceneSphere,
-                        ray.dir, Vec3f(0), &directPdfW);
-                    if(contrib.IsZero())
+                        ray.dir, Vec3f(0.f), &directPdfW);
+                    if(IsZero(contrib))
                         break;
 
                     float misWeight = 1.f;
@@ -113,7 +113,7 @@ public:
                     float directPdfA;
                     Vec3f contrib = light->GetRadiance(mScene.mSceneSphere,
                         ray.dir, hitPoint, &directPdfA);
-                    if(contrib.IsZero())
+                    if(IsZero(contrib))
                         break;
 
                     float misWeight = 1.f;
@@ -145,13 +145,13 @@ public:
                     Vec3f radiance = light->Illuminate(mScene.mSceneSphere, hitPoint,
                         mRng.GetVec2f(), directionToLight, distance, directPdfW);
 
-                    if(!radiance.IsZero())
+                    if(!IsZero(radiance))
                     {
                         float bsdfPdfW, cosThetaOut;
                         const Vec3f factor = bsdf.Evaluate(mScene,
                             directionToLight, cosThetaOut, &bsdfPdfW);
 
-                        if(!factor.IsZero())
+                        if(!IsZero(factor))
                         {
                             float weight = 1.f;
                             if(!light->IsDelta())
@@ -181,7 +181,7 @@ public:
                     Vec3f factor = bsdf.Sample(mScene, rndTriplet, ray.dir,
                         pdf, cosThetaOut, &sampledEvent);
 
-                    if(factor.IsZero())
+                    if(IsZero(factor))
                         break;
 
                     // Russian roulette

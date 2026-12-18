@@ -55,8 +55,8 @@ public:
             const Vec3f &pos = aParticles[i].GetPosition();
             for(int j=0; j<3; j++)
             {
-                mBBoxMax.Get(j) = std::max(mBBoxMax.Get(j), pos.Get(j));
-                mBBoxMin.Get(j) = std::min(mBBoxMin.Get(j), pos.Get(j));
+                mBBoxMax[j] = std::max(mBBoxMax[j], pos[j]);
+                mBBoxMin[j] = std::min(mBBoxMin[j], pos[j]);
             }
         }
 
@@ -117,8 +117,8 @@ public:
         const Vec3f distMax = mBBoxMax - queryPos;
         for(int i=0; i<3; i++)
         {
-            if(distMin.Get(i) < 0.f) return;
-            if(distMax.Get(i) < 0.f) return;
+            if(distMin[i] < 0.f) return;
+            if(distMax[i] < 0.f) return;
         }
 
         const Vec3f cellPt = mInvCellSize * distMin;
@@ -160,7 +160,7 @@ public:
                 const tParticle &particle = aParticles[particleIndex];
 
                 const float distSqr =
-                    (aQuery.GetPosition() - particle.GetPosition()).LenSqr();
+                    LenSqr(aQuery.GetPosition() - particle.GetPosition());
 
                 if(distSqr <= mRadiusSqr)
                     aQuery.Process(particle);

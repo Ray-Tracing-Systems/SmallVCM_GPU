@@ -132,7 +132,7 @@ public:
         float       *oDirectPdfW = NULL,
         float       *oReversePdfW = NULL) const
     {
-        Vec3f result(0);
+        Vec3f result(0.f);
 
         if(oDirectPdfW)  *oDirectPdfW = 0;
         if(oReversePdfW) *oReversePdfW = 0;
@@ -213,39 +213,39 @@ public:
         const Material &mat = aScene.GetMaterial(mMaterialID);
 
         oPdfW = 0;
-        Vec3f result(0);
+        Vec3f result(0.f);
         Vec3f localDirGen;
 
         if(sampledEvent == kDiffuse)
         {
-            result += SampleDiffuse(mat, aRndTriplet.GetXY(), localDirGen, oPdfW);
+            result += SampleDiffuse(mat, GetXY(aRndTriplet), localDirGen, oPdfW);
             
-            if(result.IsZero())
-                return Vec3f(0);
+            if(IsZero(result))
+                return Vec3f(0.f);
             
             result += EvaluatePhong(mat, localDirGen, &oPdfW);
         }
         else if(sampledEvent == kPhong)
         {
-            result += SamplePhong(mat, aRndTriplet.GetXY(), localDirGen, oPdfW);
+            result += SamplePhong(mat, GetXY(aRndTriplet), localDirGen, oPdfW);
             
-            if(result.IsZero())
-                return Vec3f(0);
+            if(IsZero(result))
+                return Vec3f(0.f);
             
             result += EvaluateDiffuse(mat, localDirGen, &oPdfW);
         }
         else if(sampledEvent == kReflect)
         {
-            result += SampleReflect(mat, aRndTriplet.GetXY(), localDirGen, oPdfW);
+            result += SampleReflect(mat, GetXY(aRndTriplet), localDirGen, oPdfW);
 
-            if(result.IsZero())
-                return Vec3f(0);
+            if(IsZero(result))
+                return Vec3f(0.f);
         }
         else
         {
-            result += SampleRefract(mat, aRndTriplet.GetXY(), localDirGen, oPdfW);
-            if(result.IsZero())
-                return Vec3f(0);
+            result += SampleRefract(mat, GetXY(aRndTriplet), localDirGen, oPdfW);
+            if(IsZero(result))
+                return Vec3f(0.f);
         }
 
         oCosThetaGen   = std::abs(localDirGen.z);
@@ -278,7 +278,7 @@ private:
         float          &oPdfW) const
     {
         if(mLocalDirFix.z < EPS_COSINE)
-            return Vec3f(0);
+            return Vec3f(0.f);
 
         float unweightedPdfW;
         oLocalDirGen = SampleCosHemisphereW(aRndTuple, &unweightedPdfW);
@@ -339,7 +339,7 @@ private:
         float          &oPdfW) const
     {
         if(aMaterial.mIOR < 0)
-            return Vec3f(0);
+            return Vec3f(0.f);
 
         float cosI = mLocalDirFix.z;
 
@@ -397,10 +397,10 @@ private:
         float          *oReversePdfW = NULL) const
     {
         if(mProbabilities.diffProb == 0)
-            return Vec3f(0);
+            return Vec3f(0.f);
 
         if(mLocalDirFix.z < EPS_COSINE || aLocalDirGen.z < EPS_COSINE)
-            return Vec3f(0);
+            return Vec3f(0.f);
 
         if(oDirectPdfW)
             *oDirectPdfW += mProbabilities.diffProb * std::max(0.f, aLocalDirGen.z * INV_PI_F);
@@ -418,10 +418,10 @@ private:
         float          *oReversePdfW = NULL) const
     {
         if(mProbabilities.phongProb == 0)
-            return Vec3f(0);
+            return Vec3f(0.f);
 
         if(mLocalDirFix.z < EPS_COSINE || aLocalDirGen.z < EPS_COSINE)
-            return Vec3f(0);
+            return Vec3f(0.f);
 
         // assumes this is never called when rejectShadingCos(oLocalDirGen.z) is true
         const Vec3f reflLocalDirIn = ReflectLocal(mLocalDirFix);
@@ -556,9 +556,9 @@ private:
             // That way the weight of sample will never rise.
             // Luminance is another very valid option.
             mContinuationProb =
-                (aMaterial.mDiffuseReflectance +
+                MaxComp(aMaterial.mDiffuseReflectance +
                 aMaterial.mPhongReflectance +
-                mReflectCoeff * aMaterial.mMirrorReflectance).Max() +
+                mReflectCoeff * aMaterial.mMirrorReflectance) +
                 (1.f - mReflectCoeff);
 
             mContinuationProb = std::min(1.f, std::max(0.f, mContinuationProb));

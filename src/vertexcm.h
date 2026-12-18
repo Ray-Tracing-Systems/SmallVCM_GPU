@@ -120,7 +120,7 @@ class VertexCM : public AbstractRenderer
             mCameraPosition(aCameraPosition),
             mCameraBsdf(aCameraBsdf),
             mCameraState(aCameraState),
-            mContrib(0)
+            mContrib(0.f)
         {}
 
         const Vec3f& GetPosition() const { return mCameraPosition; }
@@ -142,7 +142,7 @@ class VertexCM : public AbstractRenderer
                 mVertexCM.mScene, lightDirection, cosCamera, &cameraBsdfDirPdfW,
                 &cameraBsdfRevPdfW);
 
-            if(cameraBsdfFactor.IsZero())
+            if(IsZero(cameraBsdfFactor))
                 return;
 
             cameraBsdfDirPdfW *= mCameraBsdf.ContinuationProb();
@@ -252,11 +252,11 @@ public:
                 const Material &mat = mScene.GetMaterial(i);
 
                 const bool hasNonSpecular =
-                    (mat.mDiffuseReflectance.Max() > 0) ||
-                    (mat.mPhongReflectance.Max() > 0);
+                    (MaxComp(mat.mDiffuseReflectance) > 0) ||
+                    (MaxComp(mat.mPhongReflectance) > 0);
 
                 const bool hasSpecular =
-                    (mat.mMirrorReflectance.Max() > 0) ||
+                    (MaxComp(mat.mMirrorReflectance) > 0) ||
                     (mat.mIOR > 0);
 
                 if(hasNonSpecular && hasSpecular)
@@ -416,7 +416,7 @@ public:
         {
             SubPathState cameraState;
             const Vec2f screenSample = GenerateCameraSample(pathIdx, cameraState);
-            Vec3f color(0);
+            Vec3f color(0.f);
 
             //////////////////////////////////////////////////////////////////////
             // Trace camera path
@@ -439,7 +439,7 @@ public:
                         {
                             color += cameraState.mThroughput *
                                 GetLightRadiance(mScene.GetBackground(), cameraState,
-                                Vec3f(0), ray.dir);
+                                Vec3f(0.f), ray.dir);
                         }
                     }
 
@@ -591,7 +591,7 @@ private:
 
         oCameraState.mOrigin       = primaryRay.org;
         oCameraState.mDirection    = primaryRay.dir;
-        oCameraState.mThroughput   = Vec3f(1);
+        oCameraState.mThroughput   = Vec3f(1.f);
 
         oCameraState.mPathLength   = 1;
         oCameraState.mSpecularPath = 1;
@@ -610,7 +610,7 @@ private:
     //
     // For Background lights:
     //    Has to be called BEFORE updating the MIS quantities.
-    //    Value of aHitpoint is irrelevant (passing Vec3f(0))
+    //    Value of aHitpoint is irrelevant (passing Vec3f(0.f))
     //
     // For Area lights:
     //    Has to be called AFTER updating the MIS quantities.
@@ -628,8 +628,8 @@ private:
         const Vec3f radiance = aLight->GetRadiance(mScene.mSceneSphere,
             aRayDirection, aHitpoint, &directPdfA, &emissionPdfW);
 
-        if(radiance.IsZero())
-            return Vec3f(0);
+        if(IsZero(radiance))
+            return Vec3f(0.f);
 
         // If we see light source directly from camera, no weighting is required
         if(aCameraState.mPathLength == 1)
@@ -639,7 +639,7 @@ private:
         // to give radiance (cannot get it otherwise). Rest is handled
         // by merging and we should return 0.
         if(mUseVM && !mUseVC)
-            return aCameraState.mSpecularPath ? radiance : Vec3f(0);
+            return aCameraState.mSpecularPath ? radiance : Vec3f(0.f);
 
         directPdfA   *= lightPickProb;
         emissionPdfW *= lightPickProb;
@@ -682,15 +682,15 @@ private:
             &emissionPdfW, &cosAtLight);
 
         // If radiance == 0, other values are undefined, so have to early exit
-        if(radiance.IsZero())
-            return Vec3f(0);
+        if(IsZero(radiance))
+            return Vec3f(0.f);
 
         float bsdfDirPdfW, bsdfRevPdfW, cosToLight;
         const Vec3f bsdfFactor = aBsdf.Evaluate(mScene,
             directionToLight, cosToLight, &bsdfDirPdfW, &bsdfRevPdfW);
 
-        if(bsdfFactor.IsZero())
-            return Vec3f(0);
+        if(IsZero(bsdfFactor))
+            return Vec3f(0.f);
 
         const float continuationProbability = aBsdf.ContinuationProb();
         
@@ -731,8 +731,8 @@ private:
         const Vec3f contrib =
             (misWeight * cosToLight / (lightPickProb * directPdfW)) * (radiance * bsdfFactor);
 
-        if(contrib.IsZero() || mScene.Occluded(aHitpoint, directionToLight, distance))
-            return Vec3f(0);
+        if(IsZero(contrib) || mScene.Occluded(aHitpoint, directionToLight, distance))
+            return Vec3f(0.f);
 
         return contrib;
     }
@@ -748,7 +748,7 @@ private:
     {
         // Get the connection
         Vec3f direction   = aLightVertex.mHitpoint - aCameraHitpoint;
-        const float dist2 = direction.LenSqr();
+        const float dist2 = LenSqr(direction);
         float  distance   = std::sqrt(dist2);
         direction        /= distance;
 
@@ -758,8 +758,8 @@ private:
             mScene, direction, cosCamera, &cameraBsdfDirPdfW,
             &cameraBsdfRevPdfW);
 
-        if(cameraBsdfFactor.IsZero())
-            return Vec3f(0);
+        if(IsZero(cameraBsdfFactor))
+            return Vec3f(0.f);
 
         // Camera continuation probability (for Russian roulette)
         const float cameraCont = aCameraBsdf.ContinuationProb();
@@ -772,8 +772,8 @@ private:
             mScene, -direction, cosLight, &lightBsdfDirPdfW,
             &lightBsdfRevPdfW);
 
-        if(lightBsdfFactor.IsZero())
-            return Vec3f(0);
+        if(IsZero(lightBsdfFactor))
+            return Vec3f(0.f);
 
         // Light continuation probability (for Russian roulette)
         const float lightCont = aLightVertex.mBsdf.ContinuationProb();
@@ -783,7 +783,7 @@ private:
         // Compute geometry term
         const float geometryTerm = cosLight * cosCamera / dist2;
         if(geometryTerm < 0)
-            return Vec3f(0);
+            return Vec3f(0.f);
 
         // Convert pdfs to area pdf
         const float cameraBsdfDirPdfA = PdfWtoA(cameraBsdfDirPdfW, distance, cosLight);
@@ -802,8 +802,8 @@ private:
 
         const Vec3f contrib = (misWeight * geometryTerm) * cameraBsdfFactor * lightBsdfFactor;
 
-        if(contrib.IsZero() || mScene.Occluded(aCameraHitpoint, direction, distance))
-            return Vec3f(0);
+        if(IsZero(contrib) || mScene.Occluded(aCameraHitpoint, direction, distance))
+            return Vec3f(0.f);
 
         return contrib;
     }
@@ -877,7 +877,7 @@ private:
             return;
 
         // Compute distance and normalize direction to camera
-        const float distEye2 = directionToCamera.LenSqr();
+        const float distEye2 = LenSqr(directionToCamera);
         const float distance = std::sqrt(distEye2);
         directionToCamera   /= distance;
 
@@ -886,7 +886,7 @@ private:
         const Vec3f bsdfFactor = aBsdf.Evaluate(mScene,
             directionToCamera, cosToCamera, &bsdfDirPdfW, &bsdfRevPdfW);
 
-        if(bsdfFactor.IsZero())
+        if(IsZero(bsdfFactor))
             return;
 
         bsdfRevPdfW *= aBsdf.ContinuationProb();
@@ -923,7 +923,7 @@ private:
         const Vec3f contrib = misWeight * aLightState.mThroughput * bsdfFactor /
             (mLightSubPathCount * surfaceToImageFactor);
 
-        if(!contrib.IsZero())
+        if(!IsZero(contrib))
         {
             if(mScene.Occluded(aHitpoint, directionToCamera, distance))
                 return;
@@ -948,7 +948,7 @@ private:
         Vec3f bsdfFactor = aBsdf.Sample(mScene, rndTriplet, aoState.mDirection,
             bsdfDirPdfW, cosThetaOut, &sampledEvent);
 
-        if(bsdfFactor.IsZero())
+        if(IsZero(bsdfFactor))
             return false;
 
         // If we sampled specular event, then the reverse probability
