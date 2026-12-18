@@ -58,7 +58,7 @@ maximum path length 10, median of 3 runs of 64 iterations.
 
 ![Speedup over CPU, scenes with meshes](doc/images/perf_mesh.svg)
 
-*Speedup of the GPU variants over CPU on the scenes with triangle meshes: the Stanford Bunny (144K triangles), Dragon (871K) and Buddha (1.09M) in the Cornell box, and Corridor (Hydra XML scene, 40 area lights and sky). Geometric mean over the four scenes, 512x512. Times for every scene, including the Cornell box scenes of SmallVCM, are in the tables below.*
+*Speedup of the GPU variants over CPU on the scenes with triangle meshes: the Stanford Bunny (144K triangles), Dragon (871K) and Buddha (1.09M) in the Cornell box, and Corridor (Hydra XML scene, 40 area lights). Geometric mean over the four scenes, 512x512. Times for every scene, including the Cornell box scenes of SmallVCM, are in the tables below.*
 
 - **Path tracing, light tracing and BPT:** the hardware megakernel is the fastest.
 - **Wavefront** is 1.5-2.2 times slower than the megakernel, because of the payload traffic between kernels.
