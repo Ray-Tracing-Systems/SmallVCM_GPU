@@ -340,15 +340,15 @@ void VkRenderer::GetFramebuffer(Framebuffer& oFramebuffer)
 }
 
 //////////////////////////////////////////////////////////////////////////
-// M1: renders normals of the first hit (checks the scene, the camera and ray casting)
+// Path tracer: one kernel per iteration
 
-class DebugNormalsVK : public VkRenderer
+class PathTracerVK : public VkRenderer
 {
 public:
-  DebugNormalsVK(const Scene& aScene, int aSeed, bool aSoftwareRT) : VkRenderer(aScene, aSeed, aSoftwareRT)
+  PathTracerVK(const Scene& aScene, int aSeed, bool aSoftwareRT) : VkRenderer(aScene, aSeed, aSoftwareRT)
   {
     Init();
-    m_kernel = Pipeline("debug_normals");
+    m_kernel = Pipeline("pathtracer");
   }
   void RunIteration(int aIteration) override
   {
@@ -365,5 +365,12 @@ private:
 
 AbstractRenderer* CreateRendererVK(const Config& aConfig, int aSeed)
 {
-  return new DebugNormalsVK(*aConfig.mScene, aSeed, aConfig.mGpuSoftwareRT);
+  switch(aConfig.mAlgorithm)
+  {
+  case Config::kPathTracing:
+    return new PathTracerVK(*aConfig.mScene, aSeed, aConfig.mGpuSoftwareRT);
+  default:
+    printf("\nThe algorithm is not ported to GPU\n");
+    exit(2);
+  }
 }
