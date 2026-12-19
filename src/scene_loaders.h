@@ -130,7 +130,9 @@ inline Vec3f AverageTextureColor(const std::string &aPath)
     return Vec3f(float(sum[0]/data.size()), float(sum[1]/data.size()), float(sum[2]/data.size()));
 }
 
-// Hydra XML scene: meshes with "diffuse" and "gltf" materials, rectangle area lights and sky light, the first camera
+// Hydra XML scene: meshes, rectangle area lights and sky light, the first camera. Materials are approximated with
+// SmallVCM materials (diffuse + Phong, mirror, glass): diffuse, gltf, hydra_material (diffuse color), plastic, rough_conductor
+// and dielectric; the Phong exponent of a rough material is 2/alpha^2 - 2
 inline bool LoadHydraScene(Scene &oScene, const Vec2i &aResolution, const std::string &aXmlPath)
 {
     hydra_xml::HydraScene hscene;
@@ -168,6 +170,28 @@ inline bool LoadHydraScene(Scene &oScene, const Vec2i &aResolution, const std::s
             mat.mPhongReflectance   = base * metal + Vec3f(spec * (1.f - metal));
             mat.mDiffuseReflectance = base * (1.f - metal) * (1.f - spec);
             mat.mPhongExponent      = 2.f / Sqr(std::max(1.f - gloss, 0.05f));
+        }
+        else if(type == L"hydra_material")
+            mat.mDiffuseReflectance = ReadVec3(node.child(L"diffuse").child(L"color"), Vec3f(0.5f)) *
+                                      texOf(node.child(L"diffuse").child(L"color"));
+        else if(type == L"plastic") // diffuse base under a dielectric coating
+        {
+            const float alpha = node.child(L"alpha").attribute(L"val").as_float(0.1f);
+            const float spec  = 0.04f;
+            mat.mDiffuseReflectance = ReadVec3(node.child(L"reflectance"), Vec3f(0.5f)) * texOf(node.child(L"reflectance")) * (1.f - spec);
+            mat.mPhongReflectance   = Vec3f(spec);
+            mat.mPhongExponent      = 2.f / Sqr(std::max(alpha, 0.01f)) - 2.f;
+        }
+        else if(type == L"rough_conductor")
+        {
+            const float alpha = node.child(L"alpha").attribute(L"val").as_float(0.1f);
+            mat.mPhongReflectance = ReadVec3(node.child(L"reflectance"), Vec3f(0.9f)) * texOf(node.child(L"reflectance"));
+            mat.mPhongExponent    = 2.f / Sqr(std::max(alpha, 0.01f)) - 2.f;
+        }
+        else if(type == L"dielectric")
+        {
+            mat.mMirrorReflectance = Vec3f(1.f);
+            mat.mIOR = node.child(L"int_ior").attribute(L"val").as_float(1.5f) / node.child(L"ext_ior").attribute(L"val").as_float(1.f);
         } // emissive materials of light meshes are black: lights are added below
         matIdOfHydra[node.attribute(L"id").as_int()] = int(oScene.mMaterials.size());
         oScene.mMaterials.push_back(mat);
@@ -248,16 +272,27 @@ inline bool LoadHydraScene(Scene &oScene, const Vec2i &aResolution, const std::s
             printf("Light of type %s (%s) is not supported, skipped\n", hydra_xml::ws2s(type).c_str(), hydra_xml::ws2s(shape).c_str());
     }
 
-    // camera
+    // camera: the field of view of Hydra is vertical, of SmallVCM horizontal; a camera matrix is camera-to-world of
+    // Mitsuba (the camera looks along +Z), as in HydraCore3
     for(auto cam : hscene.Cameras())
     {
-        const Vec3f pos(cam.pos[0], cam.pos[1], cam.pos[2]), at(cam.lookAt[0], cam.lookAt[1], cam.lookAt[2]);
-        oScene.mCamera.Setup(pos, at - pos, Vec3f(cam.up[0], cam.up[1], cam.up[2]),
-                             Vec2f(float(aResolution.x), float(aResolution.y)), cam.fov);
+        Vec3f pos(cam.pos[0], cam.pos[1], cam.pos[2]), forward = Vec3f(cam.lookAt[0], cam.lookAt[1], cam.lookAt[2]) - pos;
+        Vec3f up(cam.up[0], cam.up[1], cam.up[2]);
+        if(cam.has_matrix)
+        {
+            pos     = LiteMath::to_float3(cam.matrix.get_col(3));
+            up      = LiteMath::to_float3(cam.matrix.get_col(1));
+            forward = LiteMath::to_float3(cam.matrix.get_col(2));
+        }
+        const float aspect = float(aResolution.x) / float(aResolution.y);
+        const float fovX   = 2.f * std::atan(std::tan(cam.fov * 0.5f * LiteMath::DEG_TO_RAD) * aspect) / LiteMath::DEG_TO_RAD;
+        oScene.mCamera.Setup(pos, forward, up, Vec2f(float(aResolution.x), float(aResolution.y)), fovX);
         break;
     }
 
-    std::string name = aXmlPath.substr(0, aXmlPath.find("/scenelib"));
+    std::string name = aXmlPath.substr(0, aXmlPath.find_last_of("/\\")); // folder of the scene (without /scenelib)
+    if(name.size() >= 9 && name.substr(name.size() - 9) == "/scenelib")
+        name = name.substr(0, name.size() - 9);
     name = name.substr(name.find_last_of("/\\") + 1);
     oScene.mSceneName    = name;
     oScene.mSceneAcronym = name;

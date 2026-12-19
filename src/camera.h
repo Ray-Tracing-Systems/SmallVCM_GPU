@@ -60,7 +60,8 @@ public:
         worldToCamera.SetRow(2, -forward, -pos.z);
 
         const Mat4f perspective = Mat4f::Perspective(aHorizontalFOV, 0.1f, 10000.f);
-        const Mat4f worldToNScreen = perspective * worldToCamera;
+        // the field of view is horizontal: the vertical extent of non-square images is scaled by the aspect ratio
+        const Mat4f worldToNScreen = Mat4f::Scale(Vec3f(1.f, aResolution.x / aResolution.y, 1.f)) * perspective * worldToCamera;
         const Mat4f nscreenToWorld = Invert(worldToNScreen);
 
         mWorldToRaster  =

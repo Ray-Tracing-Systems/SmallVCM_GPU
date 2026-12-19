@@ -69,7 +69,12 @@ public:
         }
 
         if(hit)
+        {
             oResult.lightID = mMaterial2Light[oResult.matID];
+            // opaque surfaces are two-sided (meshes of external scenes are not oriented); glass and lights are one-sided
+            if(oResult.lightID < 0 && mMaterials[oResult.matID].mIOR < 0.f && Dot(oResult.normal, aRay.dir) > 0.f)
+                oResult.normal = -oResult.normal;
+        }
 
         return hit;
     }
