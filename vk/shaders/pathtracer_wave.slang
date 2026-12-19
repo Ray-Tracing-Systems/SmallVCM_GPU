@@ -13,7 +13,7 @@ void pt_generate(uint3 tid : SV_DispatchThreadID)
 {
     if(tid.x >= pc.count)
         return;
-    gPaths[tid.x] = GeneratePath(tid.x);
+    gPaths[tid.x] = GeneratePath(tid.x, tid.x, 0);
     gDead[tid.x]  = 0;
 }
 

@@ -142,11 +142,11 @@ struct Rng
 };
 
 // independent sequences for every pixel / light path, iteration and pass
-Rng MakeRng(uint aIndex, uint aPass)
+Rng MakeRng(uint aIndex, uint aPass, uint aIterOffset = 0)
 {
     Rng rng;
     rng.s0 = aIndex;
-    rng.s1 = (pc.iteration * 4u + aPass) ^ (pc.seed * 0x9e3779b9U);
+    rng.s1 = ((pc.iteration + aIterOffset) * 4u + aPass) ^ (pc.seed * 0x9e3779b9U);
     return rng;
 }
 
@@ -178,9 +178,9 @@ Ray GenerateRay(float2 aRaster)
 void AddAovNormal(uint aPixel, float3 aRayDir, float3 aNormal)
 {
     const float3 n = dot(aNormal, aRayDir) > 0.f ? -aNormal : aNormal;
-    gAovNormal[3 * aPixel + 0] += n.x;
-    gAovNormal[3 * aPixel + 1] += n.y;
-    gAovNormal[3 * aPixel + 2] += n.z;
+    InterlockedAdd(gAovNormal[3 * aPixel + 0], n.x); // atomic: with persistent threads a subgroup shares a pixel
+    InterlockedAdd(gAovNormal[3 * aPixel + 1], n.y);
+    InterlockedAdd(gAovNormal[3 * aPixel + 2], n.z);
 }
 
 void AddColor(float2 aSample, float3 aColor) // atomic, light tracing writes to any pixel

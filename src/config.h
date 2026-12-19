@@ -114,6 +114,7 @@ struct Config
     bool        mGpu;           // render with the Vulkan port (vk/)
     bool        mGpuSoftwareRT; // software ray tracing on GPU (BVH traversal in shaders)
     bool        mGpuWave;       // wavefront variant on GPU (a kernel per step of paths) instead of megakernels
+    bool        mGpuPersistent; // PT megakernel with persistent threads: a subgroup computes samples of one pixel
     float       mOrenNayarSigma; // Oren-Nayar roughness of diffuse materials, degrees (0 ~ Lambert)
     float       mSpotAngle;      // point lights become spot lights with this half-angle, degrees (0 ~ point lights)
 #ifdef SMALLVCM_VK
@@ -226,6 +227,7 @@ void PrintHelp(const char *argv[])
     printf("    -r  Resolution WxH (default 512x512)\n");
     printf("    --gpu, --gpu-sw  Render on GPU with hardware / software ray tracing\n");
     printf("    --wave  Wavefront variant on GPU (a kernel per step of paths) instead of megakernels\n");
+    printf("    --persistent  PT megakernel with persistent threads on GPU (iterations: multiple of the subgroup size)\n");
     printf("    --oren-nayar <sigma>  Oren-Nayar diffuse reflectance with roughness sigma (degrees) for all diffuse materials\n");
     printf("    --spot <angle>  Point lights become spot lights pointing down with the half-angle (degrees)\n");
     printf("    --aov-normal <file.hdr>  Also writes the normal at the first hit of camera paths\n");
@@ -262,6 +264,7 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
     oConfig.mGpu           = false;
     oConfig.mGpuSoftwareRT = false;
     oConfig.mGpuWave       = false;
+    oConfig.mGpuPersistent = false;
     oConfig.mOrenNayarSigma = 0.f;
     oConfig.mSpotAngle      = 0.f;
     oConfig.mRadiusFactor  = 0.003f;
@@ -294,6 +297,10 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         else if(arg == "--wave")
         {
             oConfig.mGpuWave = true;
+        }
+        else if(arg == "--persistent")
+        {
+            oConfig.mGpuPersistent = true;
         }
         else if(arg == "--oren-nayar" && i + 1 < argc)
         {

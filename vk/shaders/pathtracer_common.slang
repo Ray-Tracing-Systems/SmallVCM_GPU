@@ -18,11 +18,11 @@ struct PathState // the size is PT_PATH_STATE_SIZE in vk_renderer.cpp
     uint   lastSpecular;
 };
 
-PathState GeneratePath(uint aPixID)
+PathState GeneratePath(uint aPixID, uint aPathIdx, uint aIterOffset) // aPathIdx: index of the random sequence
 {
     const uint resX = uint(gGlobals[0].resolution.x);
     PathState s;
-    s.rng          = MakeRng(aPixID, 0);
+    s.rng          = MakeRng(aPathIdx, 0, aIterOffset);
     s.sample       = float2(aPixID % resX, aPixID / resX) + s.rng.GetVec2f();
     s.ray          = GenerateRay(s.sample);
     s.pathWeight   = float3(1.f);

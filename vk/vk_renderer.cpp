@@ -399,7 +399,8 @@ static constexpr size_t RAY_SIZE           = 7 * sizeof(float);  // struct Ray o
 class PathTracerVK : public VkRenderer
 {
 public:
-  PathTracerVK(const Scene& aScene, int aSeed, bool aSoftwareRT, bool aWave) : VkRenderer(aScene, aSeed, aSoftwareRT), m_wave(aWave)
+  PathTracerVK(const Scene& aScene, int aSeed, bool aSoftwareRT, bool aWave, bool aPersistent) : VkRenderer(aScene, aSeed, aSoftwareRT),
+    m_wave(aWave), m_persistent(aPersistent && !aWave)
   {
     if(m_wave) // state of paths between the kernels
     {
@@ -417,10 +418,22 @@ public:
       m_addColor = Pipeline("pt_add_color");
     }
     else
-      m_kernel = Pipeline("pathtracer");
+      m_kernel = Pipeline(m_persistent ? "pathtracer_p" : "pathtracer");
+    if(m_persistent) // a pass gives a sample of every pixel in each thread of a subgroup
+    {
+      VkPhysicalDeviceSubgroupProperties subgroup {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES};
+      VkPhysicalDeviceProperties2 props {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &subgroup};
+      vkGetPhysicalDeviceProperties2(m_ctx.physicalDevice, &props);
+      m_samplesPerPass = subgroup.subgroupSize;
+    }
   }
   void RunIteration(int aIteration) override
   {
+    if(aIteration % int(m_samplesPerPass) != 0) // the iteration was computed by the previous pass
+    {
+      mIterations++;
+      return;
+    }
     VkCommandBuffer cmd = BeginIteration();
     gpu::PushConst pc {};
     pc.iteration = uint32_t(aIteration);
@@ -443,7 +456,8 @@ public:
     EndIteration(cmd);
   }
 private:
-  bool       m_wave;
+  bool       m_wave, m_persistent;
+  uint32_t   m_samplesPerPass = 1;
   VkPipeline m_kernel, m_generate, m_trace, m_bounce, m_addColor;
 };
 
@@ -618,7 +632,7 @@ AbstractRenderer* CreateRendererVK(const Config& aConfig, int aSeed)
   switch(aConfig.mAlgorithm)
   {
   case Config::kPathTracing:
-    return new PathTracerVK(scene, aSeed, aConfig.mGpuSoftwareRT, aConfig.mGpuWave);
+    return new PathTracerVK(scene, aSeed, aConfig.mGpuSoftwareRT, aConfig.mGpuWave, aConfig.mGpuPersistent);
   case Config::kProgressivePhotonMapping:
     return new VertexCMVK(scene, VertexCM::kPpm, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mGpuWave, aConfig.mMaxPathLength);
   case Config::kBidirectionalPhotonMapping:

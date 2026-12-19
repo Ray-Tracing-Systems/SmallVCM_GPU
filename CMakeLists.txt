@@ -56,7 +56,7 @@ if(SMALLVCM_VK)
   set(SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
   file(GLOB SHADER_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/vk/shaders/*.slang")
   # <file>:<entry point>; the kernel is named after the file for 'main' and after the entry point otherwise
-  set(SHADER_KERNELS pathtracer:main pathtracer_wave:pt_generate pathtracer_wave:pt_trace
+  set(SHADER_KERNELS pathtracer:main pathtracer_p:main pathtracer_wave:pt_generate pathtracer_wave:pt_trace
       pathtracer_wave:pt_bounce pathtracer_wave:pt_add_color vcm_light:main vcm_light_wave:light_generate
       vcm_light_wave:light_trace vcm_light_wave:light_hit vcm_camera_wave:camera_generate vcm_camera_wave:camera_trace
       vcm_camera_wave:camera_hit vcm_camera_wave:camera_add_color vcm_camera:main hashgrid:grid_clear hashgrid:grid_bbox

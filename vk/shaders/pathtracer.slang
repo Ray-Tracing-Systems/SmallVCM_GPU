@@ -8,7 +8,7 @@ void main(uint3 tid : SV_DispatchThreadID)
     const uint pixID = tid.x;
     if(pixID >= pc.count)
         return;
-    PathState s = GeneratePath(pixID);
+    PathState s = GeneratePath(pixID, pixID, 0);
     while(true)
     {
         Isect isect;
