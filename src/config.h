@@ -111,6 +111,7 @@ struct Config
     bool        mFullReport; // ignore scene and algorithm and do html report instead
     bool        mGpu;           // render with the Vulkan port (vk/)
     bool        mGpuSoftwareRT; // software ray tracing on GPU (BVH traversal in shaders)
+    bool        mGpuWave;       // wavefront variant on GPU (a kernel per step of paths) instead of megakernels
 #ifdef SMALLVCM_VK
     scene_loaders::Options mSceneOptions; // scenes with meshes (OBJ, Hydra XML), see scene_loaders.h
 #endif
@@ -220,6 +221,7 @@ void PrintHelp(const char *argv[])
     printf("    -i  Number of iterations to run the algorithm (default 1)\n");
     printf("    -r  Resolution WxH (default 512x512)\n");
     printf("    --gpu, --gpu-sw  Render on GPU with hardware / software ray tracing\n");
+    printf("    --wave  Wavefront variant on GPU (a kernel per step of paths) instead of megakernels\n");
 #ifdef SMALLVCM_VK
     scene_loaders::PrintHelp();
 #endif
@@ -250,6 +252,7 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
     oConfig.mFullReport    = false;
     oConfig.mGpu           = false;
     oConfig.mGpuSoftwareRT = false;
+    oConfig.mGpuWave       = false;
     oConfig.mRadiusFactor  = 0.003f;
     oConfig.mRadiusAlpha   = 0.75f;
     //oConfig.mFramebuffer   = NULL; // this is never set by any parameter
@@ -276,6 +279,10 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         {
             oConfig.mGpu           = true;
             oConfig.mGpuSoftwareRT = (arg == "--gpu-sw");
+        }
+        else if(arg == "--wave")
+        {
+            oConfig.mGpuWave = true;
         }
 #ifdef SMALLVCM_VK
         else if(int r = oConfig.mSceneOptions.Parse(argc, argv, i)) // options of scenes with meshes

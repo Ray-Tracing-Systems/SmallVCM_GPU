@@ -369,13 +369,31 @@ void VkRenderer::GetFramebuffer(Framebuffer& oFramebuffer)
 //////////////////////////////////////////////////////////////////////////
 // Path tracer: one kernel per iteration
 
+static constexpr size_t PT_PATH_STATE_SIZE = 20 * sizeof(float); // struct PathState of pathtracer_common.slang
+static constexpr size_t ISECT_SIZE         = 6 * sizeof(float);  // struct Isect of scene.slang
+
 class PathTracerVK : public VkRenderer
 {
 public:
-  PathTracerVK(const Scene& aScene, int aSeed, bool aSoftwareRT) : VkRenderer(aScene, aSeed, aSoftwareRT)
+  PathTracerVK(const Scene& aScene, int aSeed, bool aSoftwareRT, bool aWave) : VkRenderer(aScene, aSeed, aSoftwareRT), m_wave(aWave)
   {
+    if(m_wave) // state of paths between the kernels
+    {
+      NewBuffer(m_pixelCount * PT_PATH_STATE_SIZE, 8);
+      NewBuffer(m_pixelCount * ISECT_SIZE, 9);
+      NewBuffer(m_pixelCount * sizeof(uint32_t), 10);
+      NewBuffer(m_pixelCount * sizeof(uint32_t), 11);
+    }
     Init();
-    m_kernel = Pipeline("pathtracer");
+    if(m_wave)
+    {
+      m_generate = Pipeline("pt_generate");
+      m_trace    = Pipeline("pt_trace");
+      m_bounce   = Pipeline("pt_bounce");
+      m_addColor = Pipeline("pt_add_color");
+    }
+    else
+      m_kernel = Pipeline("pathtracer");
   }
   void RunIteration(int aIteration) override
   {
@@ -383,11 +401,26 @@ public:
     gpu::PushConst pc {};
     pc.iteration = uint32_t(aIteration);
     pc.seed      = uint32_t(m_seed);
-    Dispatch(cmd, m_kernel, m_pixelCount, pc);
+    if(m_wave)
+    {
+      Dispatch(cmd, m_generate, m_pixelCount, pc);
+      Barrier(cmd);
+      for(uint32_t depth = 0; depth < mMaxPathLength; depth++) // a path has at most mMaxPathLength segments
+      {
+        Dispatch(cmd, m_trace, m_pixelCount, pc);
+        Barrier(cmd);
+        Dispatch(cmd, m_bounce, m_pixelCount, pc);
+        Barrier(cmd);
+      }
+      Dispatch(cmd, m_addColor, m_pixelCount, pc);
+    }
+    else
+      Dispatch(cmd, m_kernel, m_pixelCount, pc);
     EndIteration(cmd);
   }
 private:
-  VkPipeline m_kernel;
+  bool       m_wave;
+  VkPipeline m_kernel, m_generate, m_trace, m_bounce, m_addColor;
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -505,7 +538,7 @@ AbstractRenderer* CreateRendererVK(const Config& aConfig, int aSeed)
   switch(aConfig.mAlgorithm)
   {
   case Config::kPathTracing:
-    return new PathTracerVK(scene, aSeed, aConfig.mGpuSoftwareRT);
+    return new PathTracerVK(scene, aSeed, aConfig.mGpuSoftwareRT, aConfig.mGpuWave);
   case Config::kProgressivePhotonMapping:
     return new VertexCMVK(scene, VertexCM::kPpm, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mMaxPathLength);
   case Config::kBidirectionalPhotonMapping:
