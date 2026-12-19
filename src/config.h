@@ -106,6 +106,8 @@ struct Config
     std::string mOutputName;
     Vec2i       mResolution;
     bool        mFullReport; // ignore scene and algorithm and do html report instead
+    bool        mGpu;           // render with the Vulkan port (vk/)
+    bool        mGpuSoftwareRT; // software ray tracing on GPU (BVH traversal in shaders)
 };
 
 // Utility function, essentially a renderer factory
@@ -210,6 +212,8 @@ void PrintHelp(const char *argv[])
 
     printf("    -t  Number of seconds to run the algorithm\n");
     printf("    -i  Number of iterations to run the algorithm (default 1)\n");
+    printf("    -r  Resolution WxH (default 512x512)\n");
+    printf("    --gpu, --gpu-sw  Render on GPU with hardware / software ray tracing\n");
     printf("    -o  User specified output name, with extension .bmp or .hdr (default .bmp)\n");
     printf("    --report\n");
     printf("        Renders all scenes using all algorithms and generates an index.html file\n");
@@ -235,6 +239,8 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
     oConfig.mMinPathLength = 0;
     oConfig.mResolution    = Vec2i(512, 512);
     oConfig.mFullReport    = false;
+    oConfig.mGpu           = false;
+    oConfig.mGpuSoftwareRT = false;
     oConfig.mRadiusFactor  = 0.003f;
     oConfig.mRadiusAlpha   = 0.75f;
     //oConfig.mFramebuffer   = NULL; // this is never set by any parameter
@@ -256,6 +262,19 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         if(arg[0] != '-') // all our commands start with -
         {
             continue;
+        }
+        else if(arg == "--gpu" || arg == "--gpu-sw")
+        {
+            oConfig.mGpu           = true;
+            oConfig.mGpuSoftwareRT = (arg == "--gpu-sw");
+        }
+        else if(arg == "-r" && i + 1 < argc) // resolution WxH
+        {
+            if(sscanf(argv[++i], "%dx%d", &oConfig.mResolution.x, &oConfig.mResolution.y) != 2)
+            {
+                printf("Invalid resolution %s, must be WxH\n", argv[i]);
+                return;
+            }
         }
         else if(arg == "--report")
         {

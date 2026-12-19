@@ -39,6 +39,10 @@
 #include "html_writer.h"
 #include "config.h"
 
+#ifdef SMALLVCM_VK
+#include "../vk/vk_renderer.cpp" // the original code is one translation unit
+#endif
+
 #ifndef NO_OMP
 #include <omp.h>
 #endif
@@ -63,6 +67,26 @@ float render(
     const Config &aConfig,
     int *oUsedIterations = NULL)
 {
+#ifdef SMALLVCM_VK
+    // One GPU renderer runs all iterations
+    if(aConfig.mGpu)
+    {
+        AbstractRenderer *renderer = CreateRendererVK(aConfig, aConfig.mBaseSeed);
+        renderer->mMaxPathLength = aConfig.mMaxPathLength;
+        renderer->mMinPathLength = aConfig.mMinPathLength;
+        const double startT = WallTime();
+        int iter = 0;
+        for(; aConfig.mMaxTime > 0 ? WallTime() < startT + aConfig.mMaxTime : iter < aConfig.mIterations; iter++)
+            renderer->RunIteration(iter);
+        const double endT = WallTime();
+        if(oUsedIterations)
+            *oUsedIterations = iter;
+        renderer->GetFramebuffer(*aConfig.mFramebuffer);
+        delete renderer;
+        ReleaseVK();
+        return float(endT - startT);
+    }
+#endif
     // Set number of used threads
 #ifndef NO_OMP
     omp_set_num_threads(aConfig.mNumThreads);
@@ -316,8 +340,11 @@ int main(int argc, const char *argv[])
     // Renders the image
     printf("Running: %s... ", config.GetName(config.mAlgorithm));
     fflush(stdout);
-    float time = render(config);
-    printf("done in %.2f s\n", time);
+    int iterations = config.mIterations;
+    float time = render(config, &iterations);
+    if(config.mMaxTime <= 0) // the counter of the parallel CPU loop is not reliable
+        iterations = config.mIterations;
+    printf("done in %.2f s (%.3f ms per iteration)\n", time, 1000.f * time / std::max(iterations, 1));
 
     // Saves the image
     std::string extension = config.mOutputName.substr(config.mOutputName.length() - 3, 3);

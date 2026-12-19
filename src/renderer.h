@@ -46,7 +46,7 @@ public:
 
     virtual void RunIteration(int aIteration) = 0;
 
-    void GetFramebuffer(Framebuffer& oFramebuffer)
+    virtual void GetFramebuffer(Framebuffer& oFramebuffer)
     {
         oFramebuffer = mFramebuffer;
 

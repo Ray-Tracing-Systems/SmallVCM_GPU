@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(SmallVCM CXX)
+project(SmallVCM C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -26,4 +26,54 @@ endif()
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(smallvcm PRIVATE -Wall)
+endif()
+
+# Manual Vulkan port (vk/): smallvcm_vk renders on GPU with --gpu (ray queries) and --gpu-sw (BVH traversal in shaders).
+# Only libraries of kernel_slicer are used: vkutils (Vulkan helpers, acceleration structures) and volk.
+option(SMALLVCM_VK "Build smallvcm_vk, the manual Vulkan port" OFF)
+set(KSLICER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../kernel_slicer" CACHE PATH "kernel_slicer repository (vkutils, volk)")
+
+if(SMALLVCM_VK)
+  enable_language(C)
+  find_package(Vulkan REQUIRED)
+  find_program(SLANGC slangc REQUIRED)
+  set(VKUTILS "${KSLICER_DIR}/apps/vkutils")
+  add_subdirectory("${KSLICER_DIR}/apps/volk" "${CMAKE_CURRENT_BINARY_DIR}/volk")
+  add_library(smallvcm_vkutils STATIC
+    ${VKUTILS}/vk_utils.cpp ${VKUTILS}/vk_copy.cpp ${VKUTILS}/vk_buffers.cpp ${VKUTILS}/vk_context.cpp
+    ${VKUTILS}/vk_alloc_simple.cpp ${VKUTILS}/vk_pipeline.cpp ${VKUTILS}/vk_descriptor_sets.cpp
+    ${VKUTILS}/vk_images.cpp ${VKUTILS}/ray_tracing/vk_rt_utils.cpp)
+  target_include_directories(smallvcm_vkutils PUBLIC ${VKUTILS} "${KSLICER_DIR}/apps/volk" "${KSLICER_DIR}/apps/LiteMath" ${Vulkan_INCLUDE_DIRS})
+  target_compile_definitions(smallvcm_vkutils PUBLIC USE_VOLK)
+  target_link_libraries(smallvcm_vkutils PUBLIC volk::volk ${CMAKE_DL_LIBS})
+
+  # shaders: <kernel>_hw.spv (ray queries) and <kernel>_sw.spv (USE_SW_RT)
+  set(SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
+  file(GLOB SHADER_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/vk/shaders/*.slang")
+  set(SHADER_KERNELS debug_normals)
+  set(SPV_FILES "")
+  foreach(kernel ${SHADER_KERNELS})
+    foreach(variant hw sw)
+      set(defs "")
+      if(variant STREQUAL "sw")
+        set(defs "-DUSE_SW_RT")
+      endif()
+      set(spv "${SHADER_DIR}/${kernel}_${variant}.spv")
+      add_custom_command(OUTPUT ${spv}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_DIR}
+        COMMAND ${SLANGC} "${CMAKE_CURRENT_SOURCE_DIR}/vk/shaders/${kernel}.slang" -target spirv -profile spirv_1_5
+                -capability spvRayQueryKHR -fvk-use-scalar-layout -O3 ${defs} -o ${spv}
+        DEPENDS ${SHADER_INCLUDES} VERBATIM)
+      list(APPEND SPV_FILES ${spv})
+    endforeach()
+  endforeach()
+  add_custom_target(smallvcm_shaders ALL DEPENDS ${SPV_FILES})
+
+  add_executable(smallvcm_vk src/smallvcm.cpp)
+  target_compile_definitions(smallvcm_vk PRIVATE SMALLVCM_VK SMALLVCM_SHADER_DIR="${SHADER_DIR}")
+  target_link_libraries(smallvcm_vk PRIVATE smallvcm_vkutils)
+  add_dependencies(smallvcm_vk smallvcm_shaders)
+  if(USE_OPENMP)
+    target_link_libraries(smallvcm_vk PRIVATE OpenMP::OpenMP_CXX)
+  endif()
 endif()
