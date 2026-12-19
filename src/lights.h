@@ -334,6 +334,99 @@ public:
 
 
 //////////////////////////////////////////////////////////////////////////
+// Point light which emits into a cone around its axis
+struct SpotLight
+{
+    SpotLight() {}
+
+    SpotLight(const Vec3f& aPosition, const Vec3f& aDirection, const Vec3f& aIntensity, float aCosCutoff)
+    {
+        mPosition  = aPosition;
+        mDirection = Normalize(aDirection);
+        mIntensity = aIntensity;
+        mCosCutoff = aCosCutoff;
+    }
+
+    // pdf of uniform sampling of the cone (solid angle)
+    float ConePdfW() const { return INV_PI_F * 0.5f / (1.f - mCosCutoff); }
+
+    Vec3f Illuminate(
+        const SceneSphere &/*aSceneSphere*/,
+        const Vec3f       &aReceivingPosition,
+        const Vec2f       &aRndTuple,
+        Vec3f             &oDirectionToLight,
+        float             &oDistance,
+        float             &oDirectPdfW,
+        float             *oEmissionPdfW = NULL,
+        float             *oCosAtLight = NULL) const
+    {
+        oDirectionToLight   = mPosition - aReceivingPosition;
+        const float distSqr = LenSqr(oDirectionToLight);
+        oDirectPdfW         = distSqr;
+        oDistance           = std::sqrt(distSqr);
+        oDirectionToLight   = oDirectionToLight / oDistance;
+
+        if(oCosAtLight)
+            *oCosAtLight = 1.f;
+
+        if(oEmissionPdfW)
+            *oEmissionPdfW = ConePdfW();
+
+        if(Dot(-oDirectionToLight, mDirection) < mCosCutoff)
+            return Vec3f(0.f);
+        return mIntensity;
+    }
+
+    Vec3f Emit(
+        const SceneSphere &/*aSceneSphere*/,
+        const Vec2f       &aDirRndTuple,
+        const Vec2f       &/*aPosRndTuple*/,
+        Vec3f             &oPosition,
+        Vec3f             &oDirection,
+        float             &oEmissionPdfW,
+        float             *oDirectPdfA,
+        float             *oCosThetaLight) const
+    {
+        const float cosTheta = 1.f - aDirRndTuple.x * (1.f - mCosCutoff);
+        const float sinTheta = std::sqrt(std::max(0.f, 1.f - cosTheta * cosTheta));
+        const float phi      = 2.f * PI_F * aDirRndTuple.y;
+        Frame frame;
+        frame.SetFromZ(mDirection);
+
+        oPosition     = mPosition;
+        oDirection    = frame.ToWorld(Vec3f(std::cos(phi) * sinTheta, std::sin(phi) * sinTheta, cosTheta));
+        oEmissionPdfW = ConePdfW();
+
+        if(oDirectPdfA)
+            *oDirectPdfA = 1.f;
+
+        // Not used for infinite or delta lights
+        if(oCosThetaLight)
+            *oCosThetaLight = 1.f;
+
+        return mIntensity;
+    }
+
+    Vec3f GetRadiance(
+        const SceneSphere &/*aSceneSphere*/,
+        const Vec3f       &/*aRayDirection*/,
+        const Vec3f       &/*aHitPoint*/,
+        float             *oDirectPdfA = NULL,
+        float             *oEmissionPdfW = NULL) const
+    {
+        return Vec3f(0.f);
+    }
+
+public:
+
+    Vec3f mPosition;
+    Vec3f mDirection;
+    Vec3f mIntensity;
+    float mCosCutoff;
+};
+
+
+//////////////////////////////////////////////////////////////////////////
 struct BackgroundLight
 {
     BackgroundLight()
@@ -455,7 +548,8 @@ enum LightType
     kAreaLight        = 0,
     kDirectionalLight = 1,
     kPointLight       = 2,
-    kBackgroundLight  = 3
+    kBackgroundLight  = 3,
+    kSpotLight        = 4
 };
 
 struct AbstractLight
@@ -465,6 +559,7 @@ struct AbstractLight
     AbstractLight(const DirectionalLight &aLight) : mType(kDirectionalLight), mDirectional(aLight) {}
     AbstractLight(const PointLight       &aLight) : mType(kPointLight),       mPoint(aLight)       {}
     AbstractLight(const BackgroundLight  &aLight) : mType(kBackgroundLight),  mBackground(aLight)  {}
+    AbstractLight(const SpotLight        &aLight) : mType(kSpotLight),        mSpot(aLight)        {}
 
     /* \brief Illuminates a given point in the scene.
      *
@@ -492,6 +587,7 @@ struct AbstractLight
         case kAreaLight:        return mArea.Illuminate(aSceneSphere, aReceivingPosition, aRndTuple, oDirectionToLight, oDistance, oDirectPdfW, oEmissionPdfW, oCosAtLight);
         case kDirectionalLight: return mDirectional.Illuminate(aSceneSphere, aReceivingPosition, aRndTuple, oDirectionToLight, oDistance, oDirectPdfW, oEmissionPdfW, oCosAtLight);
         case kPointLight:       return mPoint.Illuminate(aSceneSphere, aReceivingPosition, aRndTuple, oDirectionToLight, oDistance, oDirectPdfW, oEmissionPdfW, oCosAtLight);
+        case kSpotLight:        return mSpot.Illuminate(aSceneSphere, aReceivingPosition, aRndTuple, oDirectionToLight, oDistance, oDirectPdfW, oEmissionPdfW, oCosAtLight);
         default:                return mBackground.Illuminate(aSceneSphere, aReceivingPosition, aRndTuple, oDirectionToLight, oDistance, oDirectPdfW, oEmissionPdfW, oCosAtLight);
         }
     }
@@ -522,6 +618,7 @@ struct AbstractLight
         case kAreaLight:        return mArea.Emit(aSceneSphere, aDirRndTuple, aPosRndTuple, oPosition, oDirection, oEmissionPdfW, oDirectPdfA, oCosThetaLight);
         case kDirectionalLight: return mDirectional.Emit(aSceneSphere, aDirRndTuple, aPosRndTuple, oPosition, oDirection, oEmissionPdfW, oDirectPdfA, oCosThetaLight);
         case kPointLight:       return mPoint.Emit(aSceneSphere, aDirRndTuple, aPosRndTuple, oPosition, oDirection, oEmissionPdfW, oDirectPdfA, oCosThetaLight);
+        case kSpotLight:        return mSpot.Emit(aSceneSphere, aDirRndTuple, aPosRndTuple, oPosition, oDirection, oEmissionPdfW, oDirectPdfA, oCosThetaLight);
         default:                return mBackground.Emit(aSceneSphere, aDirRndTuple, aPosRndTuple, oPosition, oDirection, oEmissionPdfW, oDirectPdfA, oCosThetaLight);
         }
     }
@@ -544,21 +641,23 @@ struct AbstractLight
         case kAreaLight:        return mArea.GetRadiance(aSceneSphere, aRayDirection, aHitPoint, oDirectPdfA, oEmissionPdfW);
         case kDirectionalLight: return mDirectional.GetRadiance(aSceneSphere, aRayDirection, aHitPoint, oDirectPdfA, oEmissionPdfW);
         case kPointLight:       return mPoint.GetRadiance(aSceneSphere, aRayDirection, aHitPoint, oDirectPdfA, oEmissionPdfW);
+        case kSpotLight:        return mSpot.GetRadiance(aSceneSphere, aRayDirection, aHitPoint, oDirectPdfA, oEmissionPdfW);
         default:                return mBackground.GetRadiance(aSceneSphere, aRayDirection, aHitPoint, oDirectPdfA, oEmissionPdfW);
         }
     }
 
     // Whether the light has a finite extent (area, point) or not (directional, env. map)
-    bool IsFinite() const { return mType == kAreaLight || mType == kPointLight; }
+    bool IsFinite() const { return mType == kAreaLight || mType == kPointLight || mType == kSpotLight; }
 
     // Whether the light has delta function (point, directional) or not (area)
-    bool IsDelta() const  { return mType == kDirectionalLight || mType == kPointLight; }
+    bool IsDelta() const  { return mType == kDirectionalLight || mType == kPointLight || mType == kSpotLight; }
 
     uint             mType;
     AreaLight        mArea;
     DirectionalLight mDirectional;
     PointLight       mPoint;
     BackgroundLight  mBackground;
+    SpotLight        mSpot;
 };
 
 #endif //__LIGHTS_H__
