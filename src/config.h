@@ -113,6 +113,7 @@ struct Config
     bool        mGpuSoftwareRT; // software ray tracing on GPU (BVH traversal in shaders)
     bool        mGpuWave;       // wavefront variant on GPU (a kernel per step of paths) instead of megakernels
     float       mOrenNayarSigma; // Oren-Nayar roughness of diffuse materials, degrees (0 ~ Lambert)
+    float       mSpotAngle;      // point lights become spot lights with this half-angle, degrees (0 ~ point lights)
 #ifdef SMALLVCM_VK
     scene_loaders::Options mSceneOptions; // scenes with meshes (OBJ, Hydra XML), see scene_loaders.h
 #endif
@@ -224,6 +225,7 @@ void PrintHelp(const char *argv[])
     printf("    --gpu, --gpu-sw  Render on GPU with hardware / software ray tracing\n");
     printf("    --wave  Wavefront variant on GPU (a kernel per step of paths) instead of megakernels\n");
     printf("    --oren-nayar <sigma>  Oren-Nayar diffuse reflectance with roughness sigma (degrees) for all diffuse materials\n");
+    printf("    --spot <angle>  Point lights become spot lights pointing down with the half-angle (degrees)\n");
 #ifdef SMALLVCM_VK
     scene_loaders::PrintHelp();
 #endif
@@ -256,6 +258,7 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
     oConfig.mGpuSoftwareRT = false;
     oConfig.mGpuWave       = false;
     oConfig.mOrenNayarSigma = 0.f;
+    oConfig.mSpotAngle      = 0.f;
     oConfig.mRadiusFactor  = 0.003f;
     oConfig.mRadiusAlpha   = 0.75f;
     //oConfig.mFramebuffer   = NULL; // this is never set by any parameter
@@ -290,6 +293,10 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         else if(arg == "--oren-nayar" && i + 1 < argc)
         {
             oConfig.mOrenNayarSigma = float(atof(argv[++i]));
+        }
+        else if(arg == "--spot" && i + 1 < argc)
+        {
+            oConfig.mSpotAngle = float(atof(argv[++i]));
         }
 #ifdef SMALLVCM_VK
         else if(int r = oConfig.mSceneOptions.Parse(argc, argv, i)) // options of scenes with meshes
@@ -427,6 +434,16 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         for(Material& mat : scene->mMaterials)
             if(mat.mDiffuseReflectance.Max() > 0.f)
                 mat.mDiffuseRoughness = oConfig.mOrenNayarSigma * PI_F / 180.f;
+
+    if(oConfig.mSpotAngle > 0.f)
+        for(AbstractLight*& light : scene->mLights)
+            if(const PointLight* point = dynamic_cast<const PointLight*>(light))
+            {
+                AbstractLight* spot = new SpotLight(point->mPosition, Vec3f(0.f, 0.f, -1.f), point->mIntensity,
+                                                    std::cos(oConfig.mSpotAngle * PI_F / 180.f));
+                delete light;
+                light = spot;
+            }
 
     oConfig.mScene = scene;
 

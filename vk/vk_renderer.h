@@ -43,7 +43,7 @@ namespace gpu
   struct Triangle { f3 p0, p1, p2, normal; int matID; };
   struct Sphere   { f3 center; float radius; int matID; };
   struct Material { f3 diffuse; f3 phong; float phongExponent; f3 mirror; float ior; int lightID; float diffuseRoughness; };
-  struct Light    { int type; f3 p0, e1, e2, frameX, frameY, frameZ, intensity; float invArea; f3 position; };
+  struct Light    { int type; f3 p0, e1, e2, frameX, frameY, frameZ, intensity; float invArea; f3 position; f3 direction; float cosCutoff; };
 
   struct PushConst
   {

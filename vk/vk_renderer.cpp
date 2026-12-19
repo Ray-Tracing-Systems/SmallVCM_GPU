@@ -138,6 +138,14 @@ void VkRenderer::ConvertScene(const Scene& aScene)
       l.intensity = F3(bg->mBackgroundColor * Vec3f(bg->mScale));
       m_globals.backgroundLight = i;
     }
+    else if(auto spot = dynamic_cast<const SpotLight*>(light))
+    {
+      l.type      = 4;
+      l.position  = F3(spot->mPosition);
+      l.direction = F3(spot->mDirection);
+      l.intensity = F3(spot->mIntensity);
+      l.cosCutoff = spot->mCosCutoff;
+    }
     m_lights.push_back(l);
   }
 

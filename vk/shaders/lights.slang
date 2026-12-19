@@ -1,8 +1,11 @@
 // Lights of lights.h: virtual functions became switches by the light type
 
 Light  GetLight(int aLightIdx) { return gLights[min(aLightIdx, gGlobals[0].lightCount - 1)]; }
-bool   IsFinite(Light aLight)  { return aLight.type == LIGHT_AREA || aLight.type == LIGHT_POINT; }
-bool   IsDelta(Light aLight)   { return aLight.type == LIGHT_DIRECTIONAL || aLight.type == LIGHT_POINT; }
+bool   IsFinite(Light aLight)  { return aLight.type == LIGHT_AREA || aLight.type == LIGHT_POINT || aLight.type == LIGHT_SPOT; }
+bool   IsDelta(Light aLight)   { return aLight.type == LIGHT_DIRECTIONAL || aLight.type == LIGHT_POINT || aLight.type == LIGHT_SPOT; }
+
+// pdf of uniform sampling of the cone of a spot light (solid angle)
+float  ConePdfW(Light aLight)  { return INV_PI_F * 0.5f / (1.f - aLight.cosCutoff); }
 
 // Illuminates a given point in the scene, returns radiance
 float3 Illuminate(Light aLight, float3 aReceivingPosition, float2 aRndTuple, out float3 oDirectionToLight, out float oDistance,
@@ -46,6 +49,18 @@ float3 Illuminate(Light aLight, float3 aReceivingPosition, float2 aRndTuple, out
         oEmissionPdfW = UniformSpherePdfW();
         return aLight.intensity;
     }
+    else if(aLight.type == LIGHT_SPOT)
+    {
+        oDirectionToLight = aLight.position - aReceivingPosition;
+        const float distSqr = dot(oDirectionToLight, oDirectionToLight);
+        oDirectPdfW   = distSqr;
+        oDistance     = sqrt(distSqr);
+        oDirectionToLight = oDirectionToLight / oDistance;
+        oEmissionPdfW = ConePdfW(aLight);
+        if(dot(-oDirectionToLight, aLight.direction) < aLight.cosCutoff)
+            return float3(0.f);
+        return aLight.intensity;
+    }
     else // background
     {
         oDirectionToLight = SampleUniformSphereW(aRndTuple, oDirectPdfW);
@@ -87,6 +102,18 @@ float3 Emit(Light aLight, float2 aDirRndTuple, float2 aPosRndTuple, out float3 o
     {
         oPosition  = aLight.position;
         oDirection = SampleUniformSphereW(aDirRndTuple, oEmissionPdfW);
+        return aLight.intensity;
+    }
+    else if(aLight.type == LIGHT_SPOT)
+    {
+        const float cosTheta = 1.f - aDirRndTuple.x * (1.f - aLight.cosCutoff);
+        const float sinTheta = sqrt(max(0.f, 1.f - cosTheta * cosTheta));
+        const float phi      = 2.f * PI_F * aDirRndTuple.y;
+        Frame frame;
+        frame.SetFromZ(aLight.direction);
+        oPosition     = aLight.position;
+        oDirection    = frame.ToWorld(float3(cos(phi) * sinTheta, sin(phi) * sinTheta, cosTheta));
+        oEmissionPdfW = ConePdfW(aLight);
         return aLight.intensity;
     }
     else // background

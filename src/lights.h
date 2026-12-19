@@ -398,6 +398,105 @@ public:
 
 
 //////////////////////////////////////////////////////////////////////////
+// Point light which emits into a cone around its axis
+class SpotLight : public AbstractLight
+{
+public:
+
+    SpotLight(const Vec3f& aPosition, const Vec3f& aDirection, const Vec3f& aIntensity, float aCosCutoff)
+    {
+        mPosition  = aPosition;
+        mDirection = Normalize(aDirection);
+        mIntensity = aIntensity;
+        mCosCutoff = aCosCutoff;
+    }
+
+    // pdf of uniform sampling of the cone (solid angle)
+    float ConePdfW() const { return INV_PI_F * 0.5f / (1.f - mCosCutoff); }
+
+    virtual Vec3f Illuminate(
+        const SceneSphere &/*aSceneSphere*/,
+        const Vec3f       &aReceivingPosition,
+        const Vec2f       &aRndTuple,
+        Vec3f             &oDirectionToLight,
+        float             &oDistance,
+        float             &oDirectPdfW,
+        float             *oEmissionPdfW = NULL,
+        float             *oCosAtLight = NULL) const
+    {
+        oDirectionToLight   = mPosition - aReceivingPosition;
+        const float distSqr = oDirectionToLight.LenSqr();
+        oDirectPdfW         = distSqr;
+        oDistance           = std::sqrt(distSqr);
+        oDirectionToLight   = oDirectionToLight / oDistance;
+
+        if(oCosAtLight)
+            *oCosAtLight = 1.f;
+
+        if(oEmissionPdfW)
+            *oEmissionPdfW = ConePdfW();
+
+        if(Dot(-oDirectionToLight, mDirection) < mCosCutoff)
+            return Vec3f(0);
+        return mIntensity;
+    }
+
+    virtual Vec3f Emit(
+        const SceneSphere &/*aSceneSphere*/,
+        const Vec2f       &aDirRndTuple,
+        const Vec2f       &/*aPosRndTuple*/,
+        Vec3f             &oPosition,
+        Vec3f             &oDirection,
+        float             &oEmissionPdfW,
+        float             *oDirectPdfA,
+        float             *oCosThetaLight) const
+    {
+        const float cosTheta = 1.f - aDirRndTuple.x * (1.f - mCosCutoff);
+        const float sinTheta = std::sqrt(std::max(0.f, 1.f - cosTheta * cosTheta));
+        const float phi      = 2.f * PI_F * aDirRndTuple.y;
+        Frame frame;
+        frame.SetFromZ(mDirection);
+
+        oPosition     = mPosition;
+        oDirection    = frame.ToWorld(Vec3f(std::cos(phi) * sinTheta, std::sin(phi) * sinTheta, cosTheta));
+        oEmissionPdfW = ConePdfW();
+
+        if(oDirectPdfA)
+            *oDirectPdfA = 1.f;
+
+        // Not used for infinite or delta lights
+        if(oCosThetaLight)
+            *oCosThetaLight = 1.f;
+
+        return mIntensity;
+    }
+
+    virtual Vec3f GetRadiance(
+        const SceneSphere &/*aSceneSphere*/,
+        const Vec3f       &/*aRayDirection*/,
+        const Vec3f       &/*aHitPoint*/,
+        float             *oDirectPdfA = NULL,
+        float             *oEmissionPdfW = NULL) const
+    {
+        return Vec3f(0);
+    }
+
+    // Whether the light has a finite extent (area, point) or not (directional, env. map)
+    virtual bool IsFinite() const { return true; }
+
+    // Whether the light has delta function (point, directional) or not (area)
+    virtual bool IsDelta() const  { return true; }
+
+public:
+
+    Vec3f mPosition;
+    Vec3f mDirection;
+    Vec3f mIntensity;
+    float mCosCutoff;
+};
+
+
+//////////////////////////////////////////////////////////////////////////
 class BackgroundLight : public AbstractLight
 {
 public:

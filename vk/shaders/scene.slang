@@ -45,6 +45,7 @@ static const int LIGHT_AREA        = 0;
 static const int LIGHT_DIRECTIONAL = 1;
 static const int LIGHT_POINT       = 2;
 static const int LIGHT_BACKGROUND  = 3;
+static const int LIGHT_SPOT        = 4;
 
 struct Light
 {
@@ -57,7 +58,9 @@ struct Light
     float3 frameZ;
     float3 intensity;        // background: color * scale
     float  invArea;
-    float3 position;         // point light
+    float3 position;         // point and spot lights
+    float3 direction;        // spot light: axis of the cone
+    float  cosCutoff;        // spot light: cosine of the half-angle of the cone
 };
 
 // iteration constants
