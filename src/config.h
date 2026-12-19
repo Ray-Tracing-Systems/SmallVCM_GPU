@@ -102,6 +102,8 @@ struct Config
     float       mRadiusFactor;
     float       mRadiusAlpha;
     Framebuffer *mFramebuffer;
+    Framebuffer *mAovNormal;     // normal at the first hit of camera paths, NULL ~ not needed
+    std::string mAovNormalName;
     int         mNumThreads;
     int         mBaseSeed;
     uint        mMaxPathLength;
@@ -226,6 +228,7 @@ void PrintHelp(const char *argv[])
     printf("    --wave  Wavefront variant on GPU (a kernel per step of paths) instead of megakernels\n");
     printf("    --oren-nayar <sigma>  Oren-Nayar diffuse reflectance with roughness sigma (degrees) for all diffuse materials\n");
     printf("    --spot <angle>  Point lights become spot lights pointing down with the half-angle (degrees)\n");
+    printf("    --aov-normal <file.hdr>  Also writes the normal at the first hit of camera paths\n");
 #ifdef SMALLVCM_VK
     scene_loaders::PrintHelp();
 #endif
@@ -248,6 +251,8 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
     oConfig.mIterations    = 1;                     // [cmd]
     oConfig.mMaxTime       = -1.f;                  // [cmd]
     oConfig.mOutputName    = "";                    // [cmd]
+    oConfig.mAovNormal     = NULL;
+    oConfig.mAovNormalName = "";
     oConfig.mNumThreads    = 0;
     oConfig.mBaseSeed      = 1234;
     oConfig.mMaxPathLength = 10;
@@ -297,6 +302,10 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         else if(arg == "--spot" && i + 1 < argc)
         {
             oConfig.mSpotAngle = float(atof(argv[++i]));
+        }
+        else if(arg == "--aov-normal" && i + 1 < argc)
+        {
+            oConfig.mAovNormalName = argv[++i];
         }
 #ifdef SMALLVCM_VK
         else if(int r = oConfig.mSceneOptions.Parse(argc, argv, i)) // options of scenes with meshes

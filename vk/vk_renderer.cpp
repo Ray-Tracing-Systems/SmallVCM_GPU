@@ -180,6 +180,7 @@ VkRenderer::VkRenderer(const Scene& aScene, int aSeed, bool aSoftwareRT) : Abstr
   m_materialsBuf = NewBuffer(m_materials.size() * sizeof(gpu::Material), 3);
   m_lightsBuf    = NewBuffer(m_lights.size()    * sizeof(gpu::Light),    4);
   m_colorBuf     = NewBuffer(size_t(m_pixelCount) * 3 * sizeof(float),   5);
+  m_aovNormalBuf = NewBuffer(size_t(m_pixelCount) * 3 * sizeof(float),   23);
   if(m_softwareRT)
   {
     // BVH of the triangles is built on CPU by the builder of CrossRT (the same as in BVH2CommonRT), traversal is in traversal.slang
@@ -287,6 +288,7 @@ void VkRenderer::Init()
   m_ctx.pCopyHelper->UpdateBuffer(m_lightsBuf,    0, m_lights.data(),    m_lights.size()    * sizeof(gpu::Light));
   std::vector<float> zeros(size_t(m_pixelCount) * 3, 0.f);
   m_ctx.pCopyHelper->UpdateBuffer(m_colorBuf, 0, zeros.data(), zeros.size() * sizeof(float));
+  m_ctx.pCopyHelper->UpdateBuffer(m_aovNormalBuf, 0, zeros.data(), zeros.size() * sizeof(float));
   if(m_softwareRT)
   {
     m_ctx.pCopyHelper->UpdateBuffer(m_bvhNodesBuf, 0, m_bvhNodes.data(), m_bvhNodes.size());
@@ -371,6 +373,18 @@ void VkRenderer::GetFramebuffer(Framebuffer& oFramebuffer)
   const int resX = int(mScene.mCamera.mResolution.x);
   for(uint32_t i = 0; i < m_pixelCount; i++)
     oFramebuffer.AddColor(Vec2f(float(i % resX) + 0.5f, float(i / resX) + 0.5f), Vec3f(color[3 * i], color[3 * i + 1], color[3 * i + 2]));
+  if(mIterations > 0)
+    oFramebuffer.Scale(1.f / mIterations);
+}
+
+void VkRenderer::GetAovNormal(Framebuffer& oFramebuffer)
+{
+  std::vector<float> normal(size_t(m_pixelCount) * 3);
+  m_ctx.pCopyHelper->ReadBuffer(m_aovNormalBuf, 0, normal.data(), normal.size() * sizeof(float));
+  oFramebuffer.Setup(mScene.mCamera.mResolution);
+  const int resX = int(mScene.mCamera.mResolution.x);
+  for(uint32_t i = 0; i < m_pixelCount; i++)
+    oFramebuffer.AddColor(Vec2f(float(i % resX) + 0.5f, float(i / resX) + 0.5f), Vec3f(normal[3 * i], normal[3 * i + 1], normal[3 * i + 2]));
   if(mIterations > 0)
     oFramebuffer.Scale(1.f / mIterations);
 }

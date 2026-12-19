@@ -40,6 +40,7 @@ public:
         mMaxPathLength = 2;
         mIterations = 0;
         mFramebuffer.Setup(aScene.mCamera.mResolution);
+        mAovNormal.Setup(aScene.mCamera.mResolution);
     }
 
     virtual ~AbstractRenderer(){}
@@ -49,6 +50,15 @@ public:
     virtual void GetFramebuffer(Framebuffer& oFramebuffer)
     {
         oFramebuffer = mFramebuffer;
+
+        if(mIterations > 0)
+            oFramebuffer.Scale(1.f / mIterations);
+    }
+
+    //! Normal at the first hit of camera paths averaged over iterations
+    virtual void GetAovNormal(Framebuffer& oFramebuffer)
+    {
+        oFramebuffer = mAovNormal;
 
         if(mIterations > 0)
             oFramebuffer.Scale(1.f / mIterations);
@@ -64,8 +74,17 @@ public:
 
 protected:
 
+    // Adds the normal at the first hit of a camera path, turned to the camera
+    void AddAovNormal(const Vec2f& aSample, const Vec3f& aRayDir, Vec3f aNormal)
+    {
+        if(Dot(aNormal, aRayDir) > 0.f)
+            aNormal = -aNormal;
+        mAovNormal.AddColor(aSample, aNormal);
+    }
+
     int          mIterations;
     Framebuffer  mFramebuffer;
+    Framebuffer  mAovNormal;
     const Scene& mScene;
 };
 

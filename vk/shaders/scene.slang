@@ -85,6 +85,7 @@ struct PushConst
 [[vk::binding(3, 0)]] StructuredBuffer<Material>  gMaterials;
 [[vk::binding(4, 0)]] StructuredBuffer<Light>     gLights;
 [[vk::binding(5, 0)]] RWStructuredBuffer<float>   gColor;     // r, g, b of each pixel
+[[vk::binding(23, 0)]] RWStructuredBuffer<float>  gAovNormal; // x, y, z of the normal at the first hit of camera paths
 [[vk::push_constant]] PushConst pc;
 
 //////////////////////////////////////////////////////////////////////////
@@ -171,6 +172,15 @@ Ray GenerateRay(float2 aRaster)
     res.dir  = normalize(RasterToWorld(aRaster) - res.org);
     res.tmin = 0;
     return res;
+}
+
+// Adds the normal at the first hit of a camera path, turned to the camera (one camera path per pixel)
+void AddAovNormal(uint aPixel, float3 aRayDir, float3 aNormal)
+{
+    const float3 n = dot(aNormal, aRayDir) > 0.f ? -aNormal : aNormal;
+    gAovNormal[3 * aPixel + 0] += n.x;
+    gAovNormal[3 * aPixel + 1] += n.y;
+    gAovNormal[3 * aPixel + 2] += n.z;
 }
 
 void AddColor(float2 aSample, float3 aColor) // atomic, light tracing writes to any pixel

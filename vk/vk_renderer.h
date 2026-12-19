@@ -68,6 +68,7 @@ public:
   VkRenderer(const Scene& aScene, int aSeed, bool aSoftwareRT);
   ~VkRenderer() override;
   void GetFramebuffer(Framebuffer& oFramebuffer) override;
+  void GetAovNormal(Framebuffer& oFramebuffer) override;
 
 protected:
   // buffers are created by the constructors of the renderers, memory is allocated in Init()
@@ -91,7 +92,7 @@ protected:
   std::vector<gpu::Light>    m_lights;
   gpu::Globals               m_globals {};
 
-  VkBuffer m_globalsBuf, m_trianglesBuf, m_spheresBuf, m_materialsBuf, m_lightsBuf, m_colorBuf;
+  VkBuffer m_globalsBuf, m_trianglesBuf, m_spheresBuf, m_materialsBuf, m_lightsBuf, m_colorBuf, m_aovNormalBuf;
   VkBuffer m_vertexBuf = VK_NULL_HANDLE, m_indexBuf = VK_NULL_HANDLE, m_instanceBuf = VK_NULL_HANDLE;   // hardware RT
   VkBuffer m_bvhNodesBuf = VK_NULL_HANDLE, m_bvhPrimsBuf = VK_NULL_HANDLE;                              // software RT
 

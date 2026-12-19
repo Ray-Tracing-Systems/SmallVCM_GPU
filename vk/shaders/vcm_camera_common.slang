@@ -230,6 +230,8 @@ void CameraMiss(Ray ray, inout CameraPathState p)
 bool CameraHit(uint aPathIdx, Ray ray, Isect isect, inout CameraPathState p)
 {
     const Globals g = gGlobals[0];
+    if(p.state.mPathLength == 1)
+        AddAovNormal(aPathIdx, ray.dir, isect.normal);
     const float3 hitPoint = ray.org + ray.dir * isect.dist;
     isect.dist += EPS_RAY;
     BSDF bsdf = MakeBSDF(ray, isect, false);

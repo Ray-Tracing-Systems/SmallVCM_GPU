@@ -96,6 +96,9 @@ public:
                     break;
                 }
 
+                if(pathLength == 1)
+                    AddAovNormal(sample, ray.dir, isect.normal);
+
                 Vec3f hitPoint = ray.org + ray.dir * isect.dist;
                 isect.dist += EPS_RAY;
 

@@ -56,6 +56,9 @@ bool NextBounce(bool aHit, Isect isect, inout PathState s)
         return false;
     }
 
+    if(s.pathLength == 1)
+        AddAovNormal(uint(s.sample.x) + uint(s.sample.y) * uint(g.resolution.x), s.ray.dir, isect.normal);
+
     const float3 hitPoint = s.ray.org + s.ray.dir * isect.dist;
     isect.dist += EPS_RAY;
     BSDF bsdf = MakeBSDF(s.ray, isect, false);

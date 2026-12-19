@@ -82,6 +82,8 @@ float render(
         if(oUsedIterations)
             *oUsedIterations = iter;
         renderer->GetFramebuffer(*aConfig.mFramebuffer);
+        if(aConfig.mAovNormal)
+            renderer->GetAovNormal(*aConfig.mAovNormal);
         delete renderer;
         ReleaseVK();
         return float(endT - startT);
@@ -161,12 +163,19 @@ float render(
         if(usedRenderers == 0)
         {
             renderers[i]->GetFramebuffer(*aConfig.mFramebuffer);
+            if(aConfig.mAovNormal)
+                renderers[i]->GetAovNormal(*aConfig.mAovNormal);
         }
         else
         {
             Framebuffer tmp;
             renderers[i]->GetFramebuffer(tmp);
             aConfig.mFramebuffer->Add(tmp);
+            if(aConfig.mAovNormal)
+            {
+                renderers[i]->GetAovNormal(tmp);
+                aConfig.mAovNormal->Add(tmp);
+            }
         }
 
         usedRenderers++;
@@ -174,6 +183,8 @@ float render(
 
     // Scale framebuffer by the number of used renderers
     aConfig.mFramebuffer->Scale(1.f / usedRenderers);
+    if(aConfig.mAovNormal)
+        aConfig.mAovNormal->Scale(1.f / usedRenderers);
 
     // Clean up renderers
     for(int i=0; i<aConfig.mNumThreads; i++)
@@ -329,6 +340,8 @@ int main(int argc, const char *argv[])
     // Sets up framebuffer and number of threads
     Framebuffer fbuffer;
     config.mFramebuffer = &fbuffer;
+    Framebuffer aovNormal;
+    config.mAovNormal = config.mAovNormalName.empty() ? NULL : &aovNormal;
 
     // Prints what we are doing
     printf("Scene:   %s\n", config.mScene->mSceneName.c_str());
@@ -355,6 +368,8 @@ int main(int argc, const char *argv[])
         fbuffer.SaveHDR(config.mOutputName.c_str());
     else
         printf("Used unknown extension %s\n", extension.c_str());
+    if(config.mAovNormal)
+        aovNormal.SaveHDR(config.mAovNormalName.c_str());
 
     // Scene cleanup
     delete config.mScene;
