@@ -92,11 +92,14 @@ protected:
   gpu::Globals               m_globals {};
 
   VkBuffer m_globalsBuf, m_trianglesBuf, m_spheresBuf, m_materialsBuf, m_lightsBuf, m_colorBuf;
-  VkBuffer m_vertexBuf = VK_NULL_HANDLE, m_indexBuf = VK_NULL_HANDLE, m_instanceBuf = VK_NULL_HANDLE;
+  VkBuffer m_vertexBuf = VK_NULL_HANDLE, m_indexBuf = VK_NULL_HANDLE, m_instanceBuf = VK_NULL_HANDLE;   // hardware RT
+  VkBuffer m_bvhNodesBuf = VK_NULL_HANDLE, m_bvhPrimsBuf = VK_NULL_HANDLE;                              // software RT
 
 private:
   void ConvertScene(const Scene& aScene);
   void BuildAccelStruct();
+  std::vector<uint8_t>  m_bvhNodes;   // cbvh2::BVHNode
+  std::vector<uint32_t> m_bvhPrims;
 
   std::vector<std::pair<VkBuffer, uint32_t>> m_buffers;   // buffer, binding (or ~0u)
   VkDeviceMemory        m_memory   = VK_NULL_HANDLE;

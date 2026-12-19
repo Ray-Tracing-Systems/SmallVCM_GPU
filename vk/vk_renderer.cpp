@@ -9,6 +9,7 @@
 #include "vk_utils.h"
 #include "vk_buffers.h"
 #include "vk_pipeline.h"
+#include "builders/cbvh.h"
 
 #include "../src/config.h"
 
@@ -170,7 +171,28 @@ VkRenderer::VkRenderer(const Scene& aScene, int aSeed, bool aSoftwareRT) : Abstr
   m_materialsBuf = NewBuffer(m_materials.size() * sizeof(gpu::Material), 3);
   m_lightsBuf    = NewBuffer(m_lights.size()    * sizeof(gpu::Light),    4);
   m_colorBuf     = NewBuffer(size_t(m_pixelCount) * 3 * sizeof(float),   5);
-  if(!m_softwareRT)
+  if(m_softwareRT)
+  {
+    // BVH of the triangles is built on CPU by the builder of CrossRT (the same as in BVH2CommonRT), traversal is in traversal.slang
+    std::vector<float>    vertices;
+    std::vector<uint32_t> indices;
+    for(const gpu::Triangle& tri : m_triangles)
+      for(const gpu::f3& p : {tri.p0, tri.p1, tri.p2})
+      {
+        vertices.insert(vertices.end(), {p.x, p.y, p.z, 1.f});
+        indices.push_back(uint32_t(indices.size()));
+      }
+    if(!m_triangles.empty())
+    {
+      auto bvh = cbvh2::BuildBVH(vertices.data(), vertices.size() / 4, 16, indices.data(), indices.size(), cbvh2::BuilderPresetsFromString("cbvh_embree2"));
+      m_bvhNodes.resize(bvh.nodes.size() * sizeof(cbvh2::BVHNode));
+      memcpy(m_bvhNodes.data(), bvh.nodes.data(), m_bvhNodes.size());
+      m_bvhPrims = bvh.indices;
+    }
+    m_bvhNodesBuf = NewBuffer(m_bvhNodes.size(), 6);
+    m_bvhPrimsBuf = NewBuffer(m_bvhPrims.size() * sizeof(uint32_t), 7);
+  }
+  else
   {
     m_vertexBuf   = NewBuffer(std::max<size_t>(1, m_triangles.size()) * 3 * sizeof(gpu::f3), ~0u);
     m_indexBuf    = NewBuffer(std::max<size_t>(1, m_triangles.size()) * 3 * sizeof(uint32_t), ~0u);
@@ -256,7 +278,12 @@ void VkRenderer::Init()
   m_ctx.pCopyHelper->UpdateBuffer(m_lightsBuf,    0, m_lights.data(),    m_lights.size()    * sizeof(gpu::Light));
   std::vector<float> zeros(size_t(m_pixelCount) * 3, 0.f);
   m_ctx.pCopyHelper->UpdateBuffer(m_colorBuf, 0, zeros.data(), zeros.size() * sizeof(float));
-  if(!m_softwareRT)
+  if(m_softwareRT)
+  {
+    m_ctx.pCopyHelper->UpdateBuffer(m_bvhNodesBuf, 0, m_bvhNodes.data(), m_bvhNodes.size());
+    m_ctx.pCopyHelper->UpdateBuffer(m_bvhPrimsBuf, 0, m_bvhPrims.data(), m_bvhPrims.size() * sizeof(uint32_t));
+  }
+  else
     BuildAccelStruct();
 
   // one descriptor set with all buffers, it is used by all kernels
