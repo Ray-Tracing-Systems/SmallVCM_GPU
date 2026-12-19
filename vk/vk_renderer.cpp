@@ -371,6 +371,7 @@ void VkRenderer::GetFramebuffer(Framebuffer& oFramebuffer)
 
 static constexpr size_t PT_PATH_STATE_SIZE = 20 * sizeof(float); // struct PathState of pathtracer_common.slang
 static constexpr size_t ISECT_SIZE         = 6 * sizeof(float);  // struct Isect of scene.slang
+static constexpr size_t RAY_SIZE           = 7 * sizeof(float);  // struct Ray of scene.slang
 
 class PathTracerVK : public VkRenderer
 {
@@ -428,12 +429,14 @@ private:
 
 static constexpr size_t LIGHT_VERTEX_SIZE = 31 * sizeof(float); // struct LightVertex of vertexcm.slang (BSDF has 21 words)
 static constexpr uint32_t SCAN_BLOCK      = 1024;               // elements per group of scan_blocks (hashgrid.slang)
+static constexpr size_t LIGHT_PATH_STATE_SIZE = 18 * sizeof(float); // struct LightPathState of vcm_light_common.slang
 
 class VertexCMVK : public VkRenderer
 {
 public:
   VertexCMVK(const Scene& aScene, VertexCM::AlgorithmType aAlgorithm, float aRadiusFactor, float aRadiusAlpha, int aSeed,
-             bool aSoftwareRT, uint32_t aMaxPathLength) : VkRenderer(aScene, aSeed, aSoftwareRT), m_algorithm(aAlgorithm)
+             bool aSoftwareRT, bool aWave, uint32_t aMaxPathLength) : VkRenderer(aScene, aSeed, aSoftwareRT), m_algorithm(aAlgorithm),
+             m_wave(aWave), m_maxPathLength(aMaxPathLength)
   {
     // the same check of materials as in VertexCM: PPM cannot handle materials mixing specular and non-specular BSDFs
     if(m_algorithm == VertexCM::kPpm)
@@ -463,8 +466,22 @@ public:
     NewBuffer(slots * sizeof(uint32_t),    12);
     NewBuffer(6 * sizeof(uint32_t),        13);
     NewBuffer(((m_cellCount + SCAN_BLOCK - 1) / SCAN_BLOCK) * sizeof(int), 14);
+    if(m_wave) // state of light paths between the kernels
+    {
+      NewBuffer(m_pixelCount * LIGHT_PATH_STATE_SIZE, 15);
+      NewBuffer(m_pixelCount * RAY_SIZE, 16);
+      NewBuffer(m_pixelCount * ISECT_SIZE, 17);
+      NewBuffer(m_pixelCount * sizeof(uint32_t), 18);
+    }
     Init();
-    m_light      = Pipeline("vcm_light");
+    if(m_wave)
+    {
+      m_lightGenerate = Pipeline("light_generate");
+      m_lightTrace    = Pipeline("light_trace");
+      m_lightHit      = Pipeline("light_hit");
+    }
+    else
+      m_light = Pipeline("vcm_light");
     m_camera     = Pipeline("vcm_camera");
     m_gridClear  = Pipeline("grid_clear");
     m_gridBBox   = Pipeline("grid_bbox");
@@ -501,7 +518,20 @@ public:
 
     const uint32_t slots = m_pixelCount * m_maxLightVertices;
     VkCommandBuffer cmd = BeginIteration();
-    Dispatch(cmd, m_light, m_pixelCount, pc);
+    if(m_wave)
+    {
+      Dispatch(cmd, m_lightGenerate, m_pixelCount, pc);
+      Barrier(cmd);
+      for(uint32_t depth = 0; depth < m_maxPathLength; depth++)
+      {
+        Dispatch(cmd, m_lightTrace, m_pixelCount, pc);
+        Barrier(cmd);
+        Dispatch(cmd, m_lightHit, m_pixelCount, pc);
+        Barrier(cmd);
+      }
+    }
+    else
+      Dispatch(cmd, m_light, m_pixelCount, pc);
     Barrier(cmd);
     if(useVM)
     {
@@ -527,6 +557,9 @@ public:
 
 private:
   VertexCM::AlgorithmType m_algorithm;
+  bool     m_wave;
+  uint32_t m_maxPathLength;
+  VkPipeline m_lightGenerate, m_lightTrace, m_lightHit;
   float    m_baseRadius, m_radiusAlpha;
   uint32_t m_maxLightVertices, m_cellCount;
   VkPipeline m_light, m_camera, m_gridClear, m_gridBBox, m_gridCount, m_gridFill, m_scanBlocks, m_scanSums, m_scanAdd;
@@ -540,15 +573,15 @@ AbstractRenderer* CreateRendererVK(const Config& aConfig, int aSeed)
   case Config::kPathTracing:
     return new PathTracerVK(scene, aSeed, aConfig.mGpuSoftwareRT, aConfig.mGpuWave);
   case Config::kProgressivePhotonMapping:
-    return new VertexCMVK(scene, VertexCM::kPpm, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mMaxPathLength);
+    return new VertexCMVK(scene, VertexCM::kPpm, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mGpuWave, aConfig.mMaxPathLength);
   case Config::kBidirectionalPhotonMapping:
-    return new VertexCMVK(scene, VertexCM::kBpm, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mMaxPathLength);
+    return new VertexCMVK(scene, VertexCM::kBpm, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mGpuWave, aConfig.mMaxPathLength);
   case Config::kLightTracing:
-    return new VertexCMVK(scene, VertexCM::kLightTrace, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mMaxPathLength);
+    return new VertexCMVK(scene, VertexCM::kLightTrace, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mGpuWave, aConfig.mMaxPathLength);
   case Config::kBidirectionalPathTracing:
-    return new VertexCMVK(scene, VertexCM::kBpt, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mMaxPathLength);
+    return new VertexCMVK(scene, VertexCM::kBpt, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mGpuWave, aConfig.mMaxPathLength);
   case Config::kVertexConnectionMerging:
-    return new VertexCMVK(scene, VertexCM::kVcm, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mMaxPathLength);
+    return new VertexCMVK(scene, VertexCM::kVcm, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mGpuWave, aConfig.mMaxPathLength);
   default:
     printf("\nThe algorithm is not ported to GPU\n");
     exit(2);
