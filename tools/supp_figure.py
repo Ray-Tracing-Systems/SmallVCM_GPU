@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bar charts of the time per iteration (log scale) for the supplementary of the paper, one chart per scene.
 
-Usage: tools/supp_figure.py --out DIR [--csv tools/perf_radeon8060s.csv] [--scenes bunny,dragon,buddha]
+Usage: tools/supp_figure.py --out DIR [--csv tools/perf_radeon8060s.csv] [--scenes bunny,dragon,kitchen]
 Writes DIR/smallvcm_time_<scene>.svg and, if inkscape is available, DIR/smallvcm_time_<scene>.pdf.
 The legend is drawn in the chart of the first scene; the number above a group (speedup of the best GPU
 variant over CPU) is explained in the caption of the figure.
@@ -12,7 +12,7 @@ ROOT    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SERIES  = ["CPU", "mega-hw", "mega-sw", "wave-hw", "wave-sw"]
 # CPU is the baseline: neutral gray; GPU variants: default categorical slots 1-4, as in tools/charts.py
 COLORS  = ["#7f7f7f", "#257de0", "#f47230", "#00b894", "#f2a600"]
-ALGOS   = ["el", "pt", "lt", "ppm", "bpm", "bpt", "vcm"]
+ALGOS   = ["pt", "lt", "ppm", "bpm", "bpt", "vcm"]
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e3e3e3"
 YMIN, YMAX = 0.1, 1000.0  # ms, the same for all scenes
 
@@ -53,7 +53,7 @@ def chart(rows, scene, legend):
 def main():
   ap = argparse.ArgumentParser()
   ap.add_argument("--csv", default=os.path.join(ROOT, "tools", "perf_radeon8060s.csv"))
-  ap.add_argument("--scenes", default="bunny,dragon,buddha")
+  ap.add_argument("--scenes", default="bunny,dragon,kitchen")
   ap.add_argument("--out", required=True)
   a = ap.parse_args()
   rows = list(csv.DictReader(open(a.csv)))

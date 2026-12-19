@@ -14,7 +14,7 @@ For stable results fix the clocks first: sudo tools/fix_clocks.sh
 import argparse, csv, os, re, statistics, subprocess, tempfile
 
 ROOT  = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ALGOS = ["el", "pt", "lt", "ppm", "bpm", "bpt", "vcm"]
+ALGOS = ["pt", "lt", "ppm", "bpm", "bpt", "vcm"]  # EL (eye light, a preview mode) is not measured
 COLS  = [("CPU",     ["build/smallvcm"]),
          ("mega-hw", ["build_gpu/smallvcm_mega_hw", "--gpu"]),
          ("mega-sw", ["build_gpu/smallvcm_mega_sw", "--gpu"]),
@@ -22,7 +22,10 @@ COLS  = [("CPU",     ["build/smallvcm"]),
          ("wave-sw", ["build_gpu/smallvcm_wave_sw", "--gpu"])]
 # names of scenes in the paper
 NAMES = {"0": "Box, sun", "1": "Box, mirror ball", "2": "Box, point", "3": "Box, env.",
-         "bunny": "Bunny (144K)", "dragon": "Dragon, glass (871K)", "buddha": "Buddha, glass (1.09M)", "corridor": "Corridor (40 lights)"}
+         "bunny": "Bunny (144K)", "dragon": "Dragon, glass (871K)", "buddha": "Buddha, glass (1.09M)", "corridor": "Corridor (40 lights)",
+         "kitchen": "Kitchen (1.44M)"}
+# scenes with their own resolution instead of --res (the kitchen is 16:9, as its reference image)
+SCENE_RES = {"kitchen": "1280x720"}
 
 # placement and material of OBJ models (the same as in tools/render_gallery.sh)
 OBJ_ARGS = {"bunny":  [],
@@ -32,6 +35,8 @@ OBJ_ARGS = {"bunny":  [],
 def scene_args(scene, models):
   if scene.isdigit():
     return ["-s", scene]
+  if scene == "kitchen":
+    return ["--hydra", os.path.join(models, "kitchen/statex_00001.xml")]
   if scene == "corridor":
     return ["--hydra", os.path.join(models, "Corridor_quad_lights_table/scenelib/statex_00001_hydra3.xml")]
   return ["-s", "1", "--obj", os.path.join(models, scene + ".obj")] + OBJ_ARGS.get(scene, [])
@@ -80,12 +85,12 @@ def tex(rows, path, iters, runs, res):
 
 def main():
   ap = argparse.ArgumentParser()
-  ap.add_argument("--iters",  type=int, default=64)
+  ap.add_argument("--iters",  type=int, default=16)
   ap.add_argument("--runs",   type=int, default=3)
   ap.add_argument("--scenes", default="0,1,2,3")
   ap.add_argument("--models", default=os.path.join(ROOT, "scenes"))
   ap.add_argument("--algos",  default=",".join(ALGOS))
-  ap.add_argument("--res",    default="512x512")
+  ap.add_argument("--res",    default="1024x1024")
   ap.add_argument("--out",    default="perf.csv")
   ap.add_argument("--update", action="store_true", help="keep the other rows of the --out file")
   ap.add_argument("--tex",    help="write a LaTeX table to this file")
@@ -106,7 +111,7 @@ def main():
     for alg in a.algos.split(","):
       row = [s, alg]
       for name, cmd in COLS:
-        args = [os.path.join(ROOT, cmd[0])] + cmd[1:] + scene_args(s, a.models) + ["-a", alg, "-i", str(a.iters), "-r", a.res, "-o", img]
+        args = [os.path.join(ROOT, cmd[0])] + cmd[1:] + scene_args(s, a.models) + ["-a", alg, "-i", str(a.iters), "-r", SCENE_RES.get(s, a.res), "-o", img]
         row.append(statistics.median([run(args) for _ in range(a.runs)]))
       idx = [i for i, r in enumerate(rows) if r[:2] == row[:2]]
       if idx:

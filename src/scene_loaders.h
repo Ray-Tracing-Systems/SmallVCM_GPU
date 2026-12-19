@@ -300,6 +300,64 @@ inline bool LoadHydraScene(Scene &oScene, const Vec2i &aResolution, const std::s
     return true;
 }
 
+// Command line options of scenes with meshes
+struct Options
+{
+    std::string mObjPath;            // OBJ model in the Cornell box instead of spheres
+    float       mObjRotation = 0.f;  // rotation of the OBJ model around the vertical axis, degrees
+    float       mObjSize     = 1.6f; // largest extent of the OBJ model (the box is 2.56 wide)
+    bool        mObjGlass    = false;// glass material of the OBJ model instead of glossy white
+    std::string mHydraPath;          // scene in Hydra XML format
+
+    // 0: not an option of this struct; 1: parsed (aIdx is moved to the last argument of the option); -1: error
+    int Parse(int argc, const char *argv[], int &aIdx)
+    {
+        const std::string arg(argv[aIdx]);
+        const bool withValue = arg == "--obj" || arg == "--hydra" || arg == "--obj-rot" || arg == "--obj-size";
+        if(!withValue && arg != "--obj-glass")
+            return 0;
+        if(withValue && ++aIdx == argc)
+        {
+            printf("Missing argument of %s, please see help (-h)\n", arg.c_str());
+            return -1;
+        }
+        if(arg == "--obj")            mObjPath  = argv[aIdx];
+        else if(arg == "--hydra")     mHydraPath = argv[aIdx];
+        else if(arg == "--obj-glass") mObjGlass = true;
+        else if(sscanf(argv[aIdx], "%f", arg == "--obj-rot" ? &mObjRotation : &mObjSize) != 1 || mObjSize <= 0.f)
+        {
+            printf("Invalid argument of %s, please see help (-h)\n", arg.c_str());
+            return -1;
+        }
+        return 1;
+    }
+
+    // loads the scene of the options, or the Cornell box aBoxMask without them
+    bool Load(Scene &oScene, const Vec2i &aResolution, uint aBoxMask) const
+    {
+        if(mHydraPath != "")
+            return LoadHydraScene(oScene, aResolution, mHydraPath);
+        if(mObjPath != "")
+            return LoadObjIntoCornellBox(oScene, aResolution, aBoxMask, mObjPath, mObjRotation, mObjSize, mObjGlass);
+        oScene.LoadCornellBox(aResolution, aBoxMask);
+        return true;
+    }
+};
+
+inline void PrintHelp()
+{
+    printf("    --obj <file.obj>\n");
+    printf("        Replaces the spheres of the Cornell box scene (-s) with an OBJ model\n");
+    printf("    --obj-rot <degrees>\n");
+    printf("        Rotates the OBJ model around the vertical axis (default 0)\n");
+    printf("    --obj-size <size>\n");
+    printf("        Largest extent of the OBJ model, the box is 2.56 wide (default 1.6)\n");
+    printf("    --obj-glass\n");
+    printf("        Glass material of the OBJ model (default glossy white)\n");
+    printf("    --hydra <scene.xml>\n");
+    printf("        Loads a scene in Hydra XML format (meshes, materials, rectangle area lights, sky, camera)\n");
+}
+
 } // namespace scene_loaders
 
 #endif // __SCENE_LOADERS_H__

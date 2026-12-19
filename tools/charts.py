@@ -10,11 +10,10 @@ import argparse, csv, math, os
 ROOT     = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VARIANTS = ["mega-hw", "mega-sw", "wave-hw", "wave-sw"]
 COLORS   = ["#257de0", "#f47230", "#00b894", "#f2a600"]  # default categorical slots 1-4 (adjacent pairs validated)
-ALGOS    = ["el", "pt", "lt", "ppm", "bpm", "bpt", "vcm"]
+ALGOS    = ["pt", "lt", "ppm", "bpm", "bpt", "vcm"]
 TEXT, TEXT2, GRID, SURFACE = "#191919", "#666666", "#e6e6e6", "#ffffff"
-GROUPS   = {"mesh": (["bunny", "dragon", "buddha", "corridor"], "scenes with triangle meshes",
-                     "Scenes: Bunny (144K triangles), glass Dragon (871K), glass Buddha (1.09M) in the Cornell box; "
-                     "Corridor (40 area lights + sky)")}
+GROUPS   = {"mesh": (["bunny", "dragon", "kitchen"], "scenes with triangle meshes",
+                     "Scenes: Bunny (144K triangles) and glass Dragon (871K) in the Cornell box; Kitchen (1.44M, 1280x720)")}
 
 def geomean(xs):
   return math.exp(sum(math.log(x) for x in xs) / len(xs))
@@ -36,7 +35,7 @@ def chart(rows, scenes, title, scenesText):
        '<rect width="100%%" height="100%%" fill="%s"/>' % SURFACE,
        '<text x="%d" y="24" font-size="16" font-weight="bold" fill="%s">Speedup over CPU (32 threads), %s</text>' % (left, TEXT, title),
        '<text x="%d" y="44" font-size="12" fill="%s">Radeon 8060S (integrated GPU) vs Ryzen AI MAX+ 395; '
-       '512x512; geometric mean over the scenes; higher is better</text>' % (left, TEXT2),
+       '1024x1024; geometric mean over the scenes; higher is better</text>' % (left, TEXT2),
        '<text x="%d" y="62" font-size="12" fill="%s">%s</text>' % (left, TEXT2, scenesText)]
   # legend: one row above the plot
   lx = left
@@ -68,7 +67,7 @@ def chart(rows, scenes, title, scenesText):
   return "\n".join(s) + "\n"
 
 NAMES = {"0": "Box, sun", "1": "Box, mirror ball", "2": "Box, point", "3": "Box, env.", "bunny": "Bunny (144K tris)",
-         "dragon": "Glass dragon (871K)", "buddha": "Glass Buddha (1.09M)", "corridor": "Corridor (40 lights)"}
+         "dragon": "Glass dragon (871K)", "kitchen": "Kitchen (1.44M, 1280x720)"}
 
 def md_table(rows, scenes):
   """Markdown table of times per iteration, ms; the best GPU variant in bold."""
@@ -81,7 +80,7 @@ def md_table(rows, scenes):
     t = {v: float(r[v]) for v in cols}
     b = min(VARIANTS, key=t.get)
     cells = [("**%s**" % f(t[v])) if v == b else f(t[v]) for v in cols]
-    L.append("| %s | %s | %s | %.0fx |" % (NAMES[r["scene"]] if r["algorithm"] == "el" else "", r["algorithm"].upper(),
+    L.append("| %s | %s | %s | %.0fx |" % (NAMES[r["scene"]] if r["algorithm"] == ALGOS[0] else "", r["algorithm"].upper(),
                                             " | ".join(cells), t["CPU"] / t[b]))
   return "\n".join(L)
 
@@ -91,7 +90,7 @@ def update_readme(path, rows):
   i, j = s.index(begin) + len(begin), s.index(end)
   block = ("\n<details><summary>Cornell box scenes</summary>\n\n" + md_table(rows, ["0", "1", "2", "3"]) +
            "\n\n</details>\n\n<details><summary>Scenes with meshes</summary>\n\n" +
-           md_table(rows, ["bunny", "dragon", "buddha", "corridor"]) + "\n\n</details>\n")
+           md_table(rows, ["bunny", "dragon", "kitchen"]) + "\n\n</details>\n")
   open(path, "w").write(s[:i] + block + s[j:])
   print("updated", path)
 
