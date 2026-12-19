@@ -14,7 +14,7 @@ SERIES  = ["CPU", "mega-hw", "mega-sw", "wave-hw", "wave-sw"]
 COLORS  = ["#7f7f7f", "#257de0", "#f47230", "#00b894", "#f2a600"]
 ALGOS   = ["pt", "lt", "ppm", "bpm", "bpt", "vcm"]
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e3e3e3"
-YMIN, YMAX = 0.1, 1000.0  # ms, the same for all scenes
+YMIN, YMAX = 1.0, 10000.0 # ms, the same for all scenes
 
 def chart(rows, scene, legend):
   W, H = 400.0, (120.0 if legend else 112.0)  # points; the plot area is the same in all charts

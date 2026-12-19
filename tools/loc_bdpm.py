@@ -89,7 +89,7 @@ def main():
          r"the input code of the SmallVCM port (table~\ref{tab:smallvcm-algo}). BDPM: device code (\texttt{.cu} and headers) "
          r"and host code; PT, PM and BPM are one program (PM and BPM share the photon pass and the gathering pass), BDPT is a "
          r"separate program; OptiX, its sample framework \texttt{sutil} and support files of the samples are not counted. "
-         r"SmallVCM: own code of the renderer and shared code, host-only code (%d lines) is counted in the total only. "
+         r"SmallVCM: own code of the renderer and shared code, host-only code (%d lines) is counted in the total only; the eye light preview mode and the loaders of scenes with meshes are not counted. "
          r"Written for GPU: BDPM is written for GPU from scratch (starting from an OptiX SDK sample); for SmallVCM, lines changed "
          r"in the CPU code (table~\ref{tab:smallvcm-loc}) + hand-written glue code of the GPU version.}" %
          (ours["host_only"] if ours else 0),
@@ -107,7 +107,7 @@ def main():
     d, h = algo["Total"]
     L += [r"\textbf{Total} & \textbf{%d} & \textbf{%d} & \textbf{%d} & \textbf{%s} \\" % (d, h, d + h, ours["total"] if ours else "-"),
           r"\hline", r"Written for GPU & \multicolumn{3}{c||}{%d (all code)} & %s \\" % (d + h, ("%d + %d" % (ours["changed"], ours["glue"])) if ours else "-"),
-          r"\hline", r"Algorithms & \multicolumn{3}{c||}{4 (PT, PM, BPM, BDPT)} & 7 \\", r"\hline",
+          r"\hline", r"Algorithms & \multicolumn{3}{c||}{4 (PT, PM, BPM, BDPT)} & 6 \\", r"\hline",
           r"GPU variants & \multicolumn{3}{c||}{1 (OptiX)} & 4 + CPU \\", r"\hline", r"\end{tabular}", r"\end{table}", ""]
     with open(a.tex, "w") as f:
       f.write("\n".join(L))

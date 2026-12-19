@@ -7,9 +7,10 @@ SmallVCM is a small physically based CPU renderer, the reference implementation 
 
 The goal of the port is to show how much work it takes to bring an existing CPU project to GPU with kernel_slicer.
 
-- **All seven algorithms are ported:** eye light (EL), path tracing (PT), light tracing (LT),
+- **All six algorithms are ported:** path tracing (PT), light tracing (LT),
   progressive photon mapping (PPM), bidirectional photon mapping (BPM), bidirectional path tracing (BPT)
-  and vertex connection and merging (VCM).
+  and vertex connection and merging (VCM). The eye light preview mode (EL) is ported too, but it is not
+  counted or measured.
 - **One C++ source gives the CPU version and four GPU variants:** megakernel and wavefront, each with
   software ray tracing (BVH in a shader) and hardware ray tracing (Vulkan ray queries).
   Shaders are generated in Slang.
@@ -18,8 +19,9 @@ The goal of the port is to show how much work it takes to bring an existing CPU 
 - **The CPU code stays an ordinary C++ program.** It is still built and debugged without a GPU, and the
   GPU code is regenerated from it.
 - **Scenes with triangle meshes:** OBJ models placed in the Cornell box, and scenes in the Hydra XML
-  format of [LiteScene](https://github.com/Ray-Tracing-Systems/LiteScene), with textured materials and
-  many area lights.
+  format of [LiteScene](https://github.com/Ray-Tracing-Systems/LiteScene), such as the Country Kitchen
+  (1.44M triangles). This is an illustrative extension: it adds features to SmallVCM and is not counted in the
+  lines of code of the port.
 
 The original SmallVCM documentation (algorithms, command line, limitations) is in [README](README).
 The porting plan and the notes taken along the way are in [PORTING_PLAN.md](PORTING_PLAN.md) and
@@ -27,24 +29,27 @@ The porting plan and the notes taken along the way are in [PORTING_PLAN.md](PORT
 
 ## Images
 
-All images below are rendered on GPU by the generated code (megakernel, hardware ray tracing), 512x512.
+All images below are rendered on GPU by the generated code (VCM, megakernel, hardware ray tracing).
 
-| Box, sun (VCM) | Box, mirror ball (VCM) | Box, point light (VCM) | Box, environment (VCM) |
+| Box, sun | Box, mirror ball | Box, point light | Box, environment |
 |:---:|:---:|:---:|:---:|
-| ![](doc/images/box0_vcm.png) | ![](doc/images/box1_vcm.png) | ![](doc/images/box2_vcm.png) | ![](doc/images/box3_vcm.png) |
+| ![](doc/images/box0_vcm.jpg) | ![](doc/images/box1_vcm.jpg) | ![](doc/images/box2_vcm.jpg) | ![](doc/images/box3_vcm.jpg) |
 
-Scenes with triangle meshes (VCM, 512 iterations, glass models 1024): OBJ models in the Cornell box and a Hydra XML scene with 40 area lights.
+Scenes with triangle meshes: OBJ models in the Cornell box (1024x1024) and the Country Kitchen
+(Hydra XML, 1280x720; scene by Jay-Artist, CC BY 3.0, from the collection of Benedikt Bitterli).
 
-| Bunny, 144K triangles | Glass dragon, 871K | Glass Buddha, 1.09M | Corridor |
-|:---:|:---:|:---:|:---:|
-| ![](doc/images/mesh_bunny_vcm.png) | ![](doc/images/mesh_dragon_vcm.png) | ![](doc/images/mesh_buddha_vcm.png) | ![](doc/images/corridor_vcm.png) |
+| Bunny, 144K triangles | Glass dragon, 871K |
+|:---:|:---:|
+| ![](doc/images/mesh_bunny_vcm.jpg) | ![](doc/images/mesh_dragon_vcm.jpg) |
 
-All seven algorithms on the same scene, 64 iterations each, 256x256.
+![Country Kitchen, 1.44M triangles](doc/images/kitchen_vcm.jpg)
+
+The six algorithms on the same scene, 64 iterations each, 512x512.
 LT cannot see the mirror ball: it connects light paths to the camera, and a mirror has no non-specular vertex to connect.
 
-| EL | PT | LT | PPM | BPM | BPT | VCM |
-|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| ![](doc/images/algo_el.png) | ![](doc/images/algo_pt.png) | ![](doc/images/algo_lt.png) | ![](doc/images/algo_ppm.png) | ![](doc/images/algo_bpm.png) | ![](doc/images/algo_bpt.png) | ![](doc/images/algo_vcm.png) |
+| PT | LT | PPM | BPM | BPT | VCM |
+|:---:|:---:|:---:|:---:|:---:|:---:|
+| ![](doc/images/algo_pt.png) | ![](doc/images/algo_lt.png) | ![](doc/images/algo_ppm.png) | ![](doc/images/algo_bpm.png) | ![](doc/images/algo_bpt.png) | ![](doc/images/algo_vcm.png) |
 
 The images are made with `tools/render_gallery.sh`.
 
@@ -53,20 +58,22 @@ The images are made with `tools/render_gallery.sh`.
 
 CPU: AMD Ryzen AI MAX+ 395, 32 threads, OpenMP; the CPU runs the input C++ code.
 GPU: AMD Radeon 8060S, the integrated GPU of the same chip, RADV driver.
-Clocks were fixed with `tools/fix_clocks.sh`. Settings: 512x512, one light path and one camera path per pixel,
-maximum path length 10, median of 3 runs of 64 iterations.
+Clocks were fixed with `tools/fix_clocks.sh`. Settings: 1024x1024 (the kitchen 1280x720), one light path and one
+camera path per pixel, maximum path length 10, median of 3 runs of 16 iterations.
 
 ![Speedup over CPU, scenes with meshes](doc/images/perf_mesh.svg)
 
-*Speedup of the GPU variants over CPU on the scenes with triangle meshes: the Stanford Bunny (144K triangles, glossy), glass Dragon (871K) and glass Buddha (1.09M) in the Cornell box, and Corridor (Hydra XML scene, 40 area lights and sky). Geometric mean over the four scenes, 512x512. Times for every scene, including the Cornell box scenes of SmallVCM, are in the tables below.*
+*Speedup of the GPU variants over CPU on the scenes with triangle meshes: the Stanford Bunny (144K triangles, glossy) and glass Dragon (871K) in the Cornell box, and the Country Kitchen (1.44M triangles, 1280x720). Geometric mean over the three scenes. Times for every scene, including the Cornell box scenes of SmallVCM, are in the tables below.*
 
-- **Path tracing, light tracing and BPT:** the hardware megakernel is the fastest.
-- **Wavefront** is 1.5-2.2 times slower than the megakernel, because of the payload traffic between kernels.
-- **Merging algorithms in the box scenes (PPM, BPM, VCM):** the software megakernel is 1.2-1.5 times faster.
-  It is a cache effect, not noise: the hash grid query reads the positions of light vertices at random.
-  At 512x512 these positions take up to 38 MB, close to the 32 MB last-level cache of the GPU.
-  At 256x256 and 1024x1024 both megakernels are equally fast (see [PORTING_NOTES.md](PORTING_NOTES.md)).
-- **Scenes with large meshes:** hardware ray tracing is 2-3 times faster than the software BVH.
+- **Path tracing, light tracing and BPT:** the hardware megakernel is the fastest, 8-27 times faster than CPU.
+- **Wavefront** is 1.4-6 times slower than the megakernel on these algorithms, because of the payload traffic of
+  a million paths between kernels. On BPM and VCM, whose paths are long and diverge, it nearly catches up.
+- **Algorithms with vertex merging (PPM, BPM, VCM)** are only 2-7 times faster than CPU. The hash grid query is
+  a loop of dependent random memory reads, and the integrated GPU shares its memory with the CPU.
+- **Scenes with large meshes:** hardware ray tracing is 2.3-3.3 times faster than the software BVH.
+- **Cache effect:** at 512x512, the software megakernel was 1.2-3.6 times faster on merging. The light vertex
+  positions took up to 38 MB, close to the 32 MB last-level cache of the GPU. At 1024x1024 both megakernels are
+  equally fast (see [PORTING_NOTES.md](PORTING_NOTES.md)).
 
 Time of one iteration, ms (best GPU variant in bold); raw data in [tools/perf_radeon8060s.csv](tools/perf_radeon8060s.csv):
 
@@ -75,34 +82,30 @@ Time of one iteration, ms (best GPU variant in bold); raw data in [tools/perf_ra
 
 | Scene | Alg. | CPU | mega-hw | mega-sw | wave-hw | wave-sw | Speedup |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Box, sun | EL | 1.47 | 0.12 | 0.12 | 0.11 | **0.10** | 15x |
-|  | PT | 14.1 | **0.69** | 0.95 | 1.05 | 1.20 | 20x |
-|  | LT | 6.83 | **0.51** | 0.69 | 0.81 | 0.93 | 13x |
-|  | PPM | 38.0 | 3.42 | **2.50** | 5.32 | 5.37 | 15x |
-|  | BPM | 52.8 | 7.28 | **6.16** | 10.5 | 11.0 | 9x |
-|  | BPT | 29.4 | **2.58** | 3.21 | 5.45 | 5.96 | 11x |
-|  | VCM | 63.5 | 9.02 | **8.82** | 12.4 | 13.2 | 7x |
-| Box, mirror ball | EL | 1.46 | 0.11 | 0.12 | 0.10 | **0.10** | 15x |
-|  | PT | 13.6 | **0.61** | 0.81 | 1.00 | 1.10 | 22x |
-|  | LT | 11.4 | **0.56** | 0.75 | 1.01 | 1.13 | 20x |
-|  | PPM | 44.0 | 4.99 | **3.33** | 7.67 | 7.43 | 13x |
-|  | BPM | 59.3 | 11.4 | **9.15** | 15.3 | 16.0 | 6x |
-|  | BPT | 40.8 | **3.29** | 3.97 | 7.04 | 7.56 | 12x |
-|  | VCM | 77.6 | 14.5 | **12.2** | 18.4 | 20.7 | 6x |
-| Box, point | EL | 1.47 | 0.14 | 0.14 | 0.12 | **0.10** | 15x |
-|  | PT | 13.5 | **0.63** | 0.80 | 1.01 | 1.11 | 21x |
-|  | LT | 10.3 | **0.59** | 0.70 | 1.00 | 1.09 | 18x |
-|  | PPM | 42.9 | 4.97 | **3.61** | 7.84 | 7.83 | 12x |
-|  | BPM | 59.1 | 13.6 | **9.45** | 16.0 | 17.0 | 6x |
-|  | BPT | 39.6 | **3.32** | 3.63 | 7.21 | 7.51 | 12x |
-|  | VCM | 74.9 | 18.1 | **12.2** | 18.0 | 19.6 | 6x |
-| Box, env. | EL | 1.43 | 0.12 | 0.12 | **0.10** | 0.12 | 15x |
-|  | PT | 12.7 | **0.68** | 0.93 | 1.07 | 1.17 | 19x |
-|  | LT | 4.02 | **0.40** | 0.56 | 0.62 | 0.72 | 10x |
-|  | PPM | 31.7 | 2.43 | **1.87** | 4.04 | 4.14 | 17x |
-|  | BPM | 45.1 | 6.48 | **4.62** | 7.87 | 8.53 | 10x |
-|  | BPT | 21.9 | **2.08** | 2.74 | 4.64 | 5.03 | 11x |
-|  | VCM | 51.9 | 7.31 | **6.77** | 9.62 | 10.1 | 8x |
+| Box, sun | PT | 58.2 | **2.37** | 3.44 | 10.7 | 10.9 | 25x |
+|  | LT | 28.6 | **1.75** | 2.51 | 7.49 | 7.87 | 16x |
+|  | PPM | 113 | 26.5 | **25.5** | 39.0 | 39.7 | 4x |
+|  | BPM | 221 | **103** | 103 | 118 | 119 | 2x |
+|  | BPT | 112 | **9.23** | 13.0 | 28.8 | 30.4 | 12x |
+|  | VCM | 266 | 115 | **113** | 128 | 123 | 2x |
+| Box, mirror ball | PT | 57.3 | **2.15** | 3.15 | 10.1 | 10.2 | 27x |
+|  | LT | 51.1 | **1.91** | 2.71 | 11.3 | 11.6 | 27x |
+|  | PPM | 150 | 55.7 | **52.3** | 71.2 | 69.7 | 3x |
+|  | BPM | 324 | 196 | **193** | 216 | 216 | 2x |
+|  | BPT | 149 | **12.1** | 16.2 | 35.6 | 37.2 | 12x |
+|  | VCM | 385 | 203 | **199** | 232 | 217 | 2x |
+| Box, point | PT | 60.1 | **2.33** | 3.09 | 10.6 | 11.0 | 26x |
+|  | LT | 49.8 | **1.96** | 2.67 | 10.8 | 11.0 | 25x |
+|  | PPM | 158 | 50.8 | **49.8** | 68.2 | 68.5 | 3x |
+|  | BPM | 313 | 181 | **181** | 202 | 201 | 2x |
+|  | BPT | 149 | **12.3** | 15.3 | 36.0 | 36.9 | 12x |
+|  | VCM | 367 | **187** | 188 | 215 | 210 | 2x |
+| Box, env. | PT | 61.9 | **2.49** | 3.58 | 10.7 | 10.8 | 25x |
+|  | LT | 16.9 | **1.31** | 2.01 | 4.87 | 5.17 | 13x |
+|  | PPM | 89.1 | **16.4** | 16.6 | 27.0 | 25.4 | 5x |
+|  | BPM | 176 | 73.3 | **69.4** | 81.3 | 82.3 | 3x |
+|  | BPT | 97.8 | **7.39** | 10.6 | 23.9 | 25.2 | 13x |
+|  | VCM | 199 | 76.6 | **76.4** | 85.5 | 87.5 | 3x |
 
 </details>
 
@@ -110,34 +113,24 @@ Time of one iteration, ms (best GPU variant in bold); raw data in [tools/perf_ra
 
 | Scene | Alg. | CPU | mega-hw | mega-sw | wave-hw | wave-sw | Speedup |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Bunny (144K tris) | EL | 3.07 | **0.16** | 0.35 | 0.18 | 0.30 | 20x |
-|  | PT | 30.6 | **1.74** | 4.83 | 3.14 | 5.41 | 18x |
-|  | LT | 19.7 | **1.43** | 3.54 | 3.25 | 5.03 | 14x |
-|  | PPM | 60.8 | 6.11 | **5.97** | 9.58 | 9.65 | 10x |
-|  | BPM | 81.4 | **15.3** | 16.8 | 20.0 | 22.8 | 5x |
-|  | BPT | 80.3 | **9.19** | 20.6 | 14.1 | 23.7 | 9x |
-|  | VCM | 124 | **22.8** | 34.6 | 27.3 | 37.7 | 5x |
-| Glass dragon (871K) | EL | 4.38 | 0.29 | 0.48 | **0.26** | 0.44 | 17x |
-|  | PT | 86.5 | **6.15** | 13.6 | 7.88 | 12.0 | 14x |
-|  | LT | 61.1 | **4.91** | 10.3 | 7.11 | 12.5 | 12x |
-|  | PPM | 117 | **13.4** | 25.4 | 15.2 | 22.4 | 9x |
-|  | BPM | 168 | 25.2 | 40.9 | **24.0** | 34.8 | 7x |
-|  | BPT | 171 | **14.7** | 43.1 | 21.5 | 38.0 | 12x |
-|  | VCM | 210 | **28.5** | 55.2 | 30.5 | 47.4 | 7x |
-| Glass Buddha (1.09M) | EL | 3.90 | **0.27** | 0.43 | 0.27 | 0.43 | 14x |
-|  | PT | 69.4 | **5.88** | 14.2 | 7.15 | 11.9 | 12x |
-|  | LT | 66.4 | **5.26** | 11.0 | 7.37 | 13.0 | 13x |
-|  | PPM | 109 | **14.0** | 27.7 | 15.3 | 23.4 | 8x |
-|  | BPM | 153 | 25.9 | 41.4 | **25.6** | 34.6 | 6x |
-|  | BPT | 159 | **18.0** | 43.0 | 20.5 | 36.6 | 9x |
-|  | VCM | 202 | 32.5 | 55.1 | **30.6** | 46.6 | 7x |
-| Corridor (40 lights) | EL | 2.32 | 0.15 | **0.12** | 0.15 | 0.14 | 19x |
-|  | PT | 11.3 | **0.53** | 1.00 | 0.80 | 1.12 | 22x |
-|  | LT | 8.23 | **0.46** | 0.89 | 0.74 | 1.03 | 18x |
-|  | PPM | 46.7 | 7.77 | **6.95** | 8.21 | 8.40 | 7x |
-|  | BPM | 66.9 | 30.5 | **23.8** | 29.6 | 31.0 | 3x |
-|  | BPT | 36.6 | **2.68** | 4.22 | 4.53 | 5.98 | 14x |
-|  | VCM | 82.9 | 31.8 | **24.9** | 30.5 | 33.8 | 3x |
+| Bunny (144K tris) | PT | 106 | **6.56** | 17.4 | 13.5 | 19.9 | 16x |
+|  | LT | 89.0 | **6.18** | 14.5 | 14.7 | 20.4 | 14x |
+|  | PPM | 181 | **55.6** | 59.4 | 74.4 | 75.2 | 3x |
+|  | BPM | 418 | **203** | 230 | 247 | 243 | 2x |
+|  | BPT | 299 | **36.0** | 85.3 | 52.8 | 89.3 | 8x |
+|  | VCM | 596 | **218** | 271 | 252 | 265 | 3x |
+| Glass dragon (871K) | PT | 313 | **15.3** | 49.0 | 22.8 | 40.3 | 21x |
+|  | LT | 218 | **13.3** | 40.4 | 23.1 | 40.1 | 16x |
+|  | PPM | 435 | **63.6** | 112 | 82.4 | 110 | 7x |
+|  | BPM | 711 | **179** | 265 | 201 | 243 | 4x |
+|  | BPT | 627 | **50.2** | 163 | 67.7 | 133 | 12x |
+|  | VCM | 876 | **191** | 306 | 217 | 275 | 5x |
+| Kitchen (1.44M, 1280x720) | PT | 115 | **7.19** | 17.5 | 12.5 | 17.6 | 16x |
+|  | LT | 118 | **6.98** | 16.8 | 13.0 | 19.3 | 17x |
+|  | PPM | 295 | **42.0** | 53.1 | 54.7 | 61.0 | 7x |
+|  | BPM | 638 | **204** | 235 | 215 | 211 | 3x |
+|  | BPT | 315 | **32.5** | 82.3 | 44.4 | 78.3 | 10x |
+|  | VCM | 780 | 229 | 297 | **226** | 252 | 3x |
 
 </details>
 <!-- end of perf tables -->
@@ -146,7 +139,7 @@ To repeat the measurements:
 
 ```bash
 sudo tools/fix_clocks.sh            # fix GPU and CPU clocks
-python3 tools/perf.py --iters 64 --runs 3 --scenes 0,1,2,3,bunny,dragon,buddha,corridor --out perf.csv
+python3 tools/perf.py --iters 16 --runs 3 --res 1024x1024 --scenes 0,1,2,3,bunny,dragon,kitchen --out perf.csv
 python3 tools/charts.py --csv perf.csv
 sudo tools/fix_clocks.sh restore
 ```
@@ -154,31 +147,32 @@ sudo tools/fix_clocks.sh restore
 
 ## Lines of code
 
-Counted with `cloc` (code lines only), see `tools/loc.py`:
+Counted with `cloc` (code lines only), see `tools/loc.py`. The eye light preview mode (EL) and the loaders of
+scenes with meshes (`src/scene_loaders.h`) are not counted.
 
 | | Lines |
 |---|---:|
-| Original SmallVCM (after adding CMake) | 4047 |
-| Input of the translator after the port | 4469 |
-| of it: shared code (scene, BSDF, lights, math) / renderers / host only | 2014 / 1159 / 1296 |
-| Changed lines (modified + added + removed) | 2186 |
-| Hand-written GPU glue code | 40 |
-| Translator configurations (`kmake.json`) | 12 files |
-| Generated code, 3 classes x 4 variants: Slang shaders / C++ Vulkan host code | 21055 / 29713 |
+| Original SmallVCM (after adding CMake) | 4002 |
+| Input of the translator after the port | 4181 |
+| of it: shared code (scene, BSDF, lights, math) / renderers / host only | 2018 / 1103 / 1060 |
+| Changed lines (modified + added + removed) | 1905 |
+| Hand-written GPU glue code | 30 |
+| Translator configurations (`kmake.json`) | 8 files |
+| Generated code, 2 classes x 4 variants: Slang shaders / C++ Vulkan host code | 18111 / 23679 |
 
 Estimated code of every algorithm (its own code plus shared code; host-only code is not counted):
-EL 2070, PT 2255, LT 2430, PPM 2757, BPM 2757, BPT 2718, VCM 2876.
+PT 2259, LT 2434, PPM 2761, BPM 2761, BPT 2722, VCM 2880.
 
 For comparison, [BDPM](https://github.com/GPU-VCM/BDPM) is a GPU port of four SmallVCM algorithms written by hand
 with CUDA and OptiX (`tools/loc_bdpm.py`). It has 3877 lines: 2493 lines of device code and 1384 lines of host code.
 
 | | BDPM (by hand) | This port |
 |---|---:|---:|
-| Lines written for GPU | 3877 | 2186 changed + 40 glue |
-| Algorithms | 4 (PT, PM, BPM, BDPT) | 7 |
+| Lines written for GPU | 3877 | 1905 changed + 30 glue |
+| Algorithms | 4 (PT, PM, BPM, BDPT) | 6 |
 | GPU variants | 1 (OptiX) | 4 + CPU |
 
-Per algorithm, this port has more code (PT 2255 against 1231 lines, BPT 2718 against 2232).
+Per algorithm, this port has more code (PT 2259 against 1231 lines, BPT 2722 against 2232).
 SmallVCM is a more complete renderer: it has four light types, glass and mirrors, spheres, and a progressive radius.
 BDPM also takes some code from the OptiX SDK, which is not counted.
 
@@ -258,12 +252,12 @@ without `--gpu` it renders on CPU. Use `-DSMALLVCM_GPU_VARIANTS="mega_hw;mega_sw
 
 ```
 -s <0..3>         Cornell box scene: 0 sun, 1 mirror ball + area light, 2 point light, 3 environment light
--a <algorithm>    el, pt, lt, ppm, bpm, bpt, vcm
+-a <algorithm>    pt, lt, ppm, bpm, bpt, vcm (and el, the eye light preview)
 -i <n> | -t <s>   number of iterations or seconds
 -r <W>x<H>        resolution (default 512x512)
 -o <file>         output, .bmp or .hdr
 --obj <file.obj>  replaces the spheres of the Cornell box scene (-s) with an OBJ model
---obj-rot <deg>   rotates the OBJ model around the vertical axis (dragon 90: profile, Buddha 180: facing the camera)
+--obj-rot <deg>   rotates the OBJ model around the vertical axis (dragon 90: profile)
 --obj-size <s>    largest extent of the OBJ model, the box is 2.56 wide (default 1.6)
 --obj-glass       glass material of the OBJ model (default glossy white)
 --hydra <xml>     loads a scene in Hydra XML format (meshes, rectangle area lights, sky, first camera)
@@ -277,14 +271,18 @@ the time of every stage of the iteration.
 
 The scenes with meshes are not stored in the repository (`scenes/` is in `.gitignore`).
 Any OBJ model works with `--obj`: it is rotated from Y-up to Z-up, scaled to the box and put on the floor.
-The models used for the images and timings are the Stanford bunny, dragon and happy Buddha in OBJ format;
-the dragon and the Buddha are glass and scaled to the box (`--obj-size 2.2 --obj-glass`, see `OBJ_ARGS` in tools/perf.py).
-`--hydra` loads a scene in the Hydra / LiteScene format (`scenelib/statex_*.xml` with `.vsgf` meshes and `.image4ub` textures).
+The models used for the images and timings are the Stanford bunny and dragon in OBJ format;
+the dragon is glass and scaled to the box (`--obj-rot 90 --obj-size 2.2 --obj-glass`, see `OBJ_ARGS` in tools/perf.py).
+The kitchen is the scene of [Benedikt Bitterli's collection](https://benedikt-bitterli.me/resources/) (by Jay-Artist, CC BY 3.0)
+converted to the Hydra format.
+`--hydra` loads a scene in the Hydra / LiteScene format (`statex_*.xml` with `.vsgf` meshes and textures).
+The materials are mapped to the materials of SmallVCM (diffuse + Phong, mirror, glass): plastic, rough conductor,
+dielectric and the Hydra material. Opaque surfaces are two-sided, because the meshes of such scenes are not oriented.
 Textures are replaced by their average color, because SmallVCM materials have no textures.
 
 ```bash
 ./build/smallvcm -s 1 --obj scenes/bunny.obj -a vcm -i 64 -o bunny.hdr
-./build/smallvcm --hydra scenes/Corridor_quad_lights_table/scenelib/statex_00001_hydra3.xml -a pt -i 64 -o corridor.hdr
+./build/smallvcm --hydra scenes/kitchen/statex_00001.xml -r 1280x720 -a vcm -i 64 -o kitchen.hdr
 ```
 
 ## Tools
