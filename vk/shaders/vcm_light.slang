@@ -1,4 +1,4 @@
-// Light sub-paths of VertexCM: one thread per light path, stores light vertices
+// Light sub-paths of VertexCM: one thread per light path, stores light vertices and connects them to camera
 #include "vertexcm.slang"
 
 // Samples light emission
@@ -33,6 +33,47 @@ SubPathState GenerateLightSample(inout Rng aRng)
         state.dVC = 0.f;
     state.dVM = state.dVC * pc.misVcWeightFactor;
     return state;
+}
+
+// Computes contribution of light sample to camera by splatting it onto the framebuffer (atomically, any pixel)
+void ConnectToCamera(SubPathState aLightState, float3 aHitpoint, BSDF aBsdf)
+{
+    const Globals g = gGlobals[0];
+    float3 directionToCamera = g.camPosition - aHitpoint;
+    // Check point is in front of camera
+    if(dot(g.camForward, -directionToCamera) <= 0.f)
+        return;
+    // Check it projects to the screen (and where)
+    const float2 imagePos = WorldToRaster(aHitpoint);
+    if(!CheckRaster(imagePos))
+        return;
+    // Compute distance and normalize direction to camera
+    const float distEye2 = dot(directionToCamera, directionToCamera);
+    const float distance = sqrt(distEye2);
+    directionToCamera   /= distance;
+    // Get the BSDF
+    float cosToCamera, bsdfDirPdfW, bsdfRevPdfW;
+    const float3 bsdfFactor = aBsdf.Evaluate(directionToCamera, cosToCamera, bsdfDirPdfW, bsdfRevPdfW);
+    if(IsZero(bsdfFactor))
+        return;
+    bsdfRevPdfW *= aBsdf.ContinuationProb();
+    // Compute pdf conversion factor from image plane area to surface area
+    const float cosAtCamera = dot(g.camForward, -directionToCamera);
+    const float imagePointToCameraDist  = g.imagePlaneDist / cosAtCamera;
+    const float imageToSolidAngleFactor = Sqr(imagePointToCameraDist) / cosAtCamera;
+    const float imageToSurfaceFactor    = imageToSolidAngleFactor * abs(cosToCamera) / Sqr(distance);
+    // The area pdf of aHitpoint as sampled from the camera (the pixel area is one)
+    const float cameraPdfA = imageToSurfaceFactor;
+    // Partial light sub-path weight [tech. rep. (46)]; partial eye sub-path weight is 0 [tech. rep. (47)]
+    const float wLight = Mis(cameraPdfA / pc.lightSubPathCount) * (
+        pc.misVmWeightFactor + aLightState.dVCM + aLightState.dVC * Mis(bsdfRevPdfW));
+    // Full path MIS weight [tech. rep. (37)]. No MIS for traditional light tracing
+    const float misWeight = LightTraceOnly() ? 1.f : (1.f / (wLight + 1.f));
+    const float surfaceToImageFactor = 1.f / imageToSurfaceFactor;
+    // Divide by surfaceToImageFactor to convert the pdf to image plane area, and by the number of light sub-paths
+    const float3 contrib = misWeight * aLightState.mThroughput * bsdfFactor / (pc.lightSubPathCount * surfaceToImageFactor);
+    if(!IsZero(contrib) && !Occluded(aHitpoint, directionToCamera, distance))
+        AddColor(imagePos, contrib);
 }
 
 [shader("compute")]
@@ -87,6 +128,13 @@ void main(uint3 tid : SV_DispatchThreadID)
             gLightVertices [firstSlot + stored] = lightVertex;
             gLightVertexPos[firstSlot + stored] = float4(hitPoint, 1.f);
             stored++;
+        }
+
+        // Connect to camera, unless BSDF is purely specular
+        if(!bsdf.IsDelta() && (UseVC() || LightTraceOnly()))
+        {
+            if(lightState.mPathLength + 1 >= g.minPathLength)
+                ConnectToCamera(lightState, hitPoint, bsdf);
         }
 
         // Terminate if the path would become too long after scattering

@@ -510,6 +510,8 @@ AbstractRenderer* CreateRendererVK(const Config& aConfig, int aSeed)
     return new VertexCMVK(scene, VertexCM::kPpm, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mMaxPathLength);
   case Config::kBidirectionalPhotonMapping:
     return new VertexCMVK(scene, VertexCM::kBpm, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mMaxPathLength);
+  case Config::kBidirectionalPathTracing:
+    return new VertexCMVK(scene, VertexCM::kBpt, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mMaxPathLength);
   default:
     printf("\nThe algorithm is not ported to GPU\n");
     exit(2);

@@ -1,4 +1,4 @@
-// Camera sub-paths of VertexCM: one thread per pixel, merging with light vertices of the hash grid
+// Camera sub-paths of VertexCM: one thread per pixel, connections to lights and light vertices, merging with light vertices of the hash grid
 #include "vertexcm.slang"
 
 // Generates new camera sample given a pixel index
@@ -75,6 +75,92 @@ float3 MergeVertex(LightVertex aLightVertex, BSDF aCameraBsdf, SubPathState aCam
     // Full path MIS weight [tech. rep. (37)]. No MIS for PPM
     const float misWeight = Ppm() ? 1.f : 1.f / (wLight + 1.f + wCamera);
     return misWeight * cameraBsdfFactor * aLightVertex.mThroughput;
+}
+
+// Connects camera vertex to randomly chosen light point. Returns emitted radiance multiplied by path MIS weight.
+// Has to be called AFTER updating the MIS quantities
+float3 DirectIllumination(SubPathState aCameraState, float3 aHitpoint, BSDF aBsdf, inout Rng aRng)
+{
+    // We sample lights uniformly
+    const int   lightCount    = gGlobals[0].lightCount;
+    const float lightPickProb = 1.f / lightCount;
+    const int   lightID       = int(aRng.GetFloat() * lightCount);
+    const float2 rndPosSamples = aRng.GetVec2f();
+    const Light light = GetLight(lightID);
+
+    float3 directionToLight;
+    float distance, directPdfW, emissionPdfW, cosAtLight;
+    const float3 radiance = Illuminate(light, aHitpoint, rndPosSamples, directionToLight, distance, directPdfW, emissionPdfW, cosAtLight);
+    // If radiance == 0, other values are undefined, so have to early exit
+    if(IsZero(radiance))
+        return float3(0);
+    float bsdfDirPdfW, bsdfRevPdfW, cosToLight;
+    const float3 bsdfFactor = aBsdf.Evaluate(directionToLight, cosToLight, bsdfDirPdfW, bsdfRevPdfW);
+    if(IsZero(bsdfFactor))
+        return float3(0);
+    const float continuationProbability = aBsdf.ContinuationProb();
+    // If the light is delta light, we can never hit it by BSDF sampling, so the probability of this path is 0
+    bsdfDirPdfW *= IsDelta(light) ? 0.f : continuationProbability;
+    bsdfRevPdfW *= continuationProbability;
+    // Partial light sub-path MIS weight [tech. rep. (44)]
+    const float wLight = Mis(bsdfDirPdfW / (lightPickProb * directPdfW));
+    // Partial eye sub-path MIS weight [tech. rep. (45)]
+    const float wCamera = Mis(emissionPdfW * cosToLight / (directPdfW * cosAtLight)) * (
+        pc.misVmWeightFactor + aCameraState.dVCM + aCameraState.dVC * Mis(bsdfRevPdfW));
+    // Full path MIS weight [tech. rep. (37)]
+    const float misWeight = 1.f / (wLight + 1.f + wCamera);
+    const float3 contrib = (misWeight * cosToLight / (lightPickProb * directPdfW)) * (radiance * bsdfFactor);
+    if(IsZero(contrib) || Occluded(aHitpoint, directionToLight, distance))
+        return float3(0);
+    return contrib;
+}
+
+// Connects an eye and a light vertex. Result multiplied by MIS weight, but not multiplied by vertex throughputs.
+// Has to be called AFTER updating MIS constants. 'direction' is FROM eye TO light vertex
+float3 ConnectVertices(LightVertex aLightVertex, BSDF aCameraBsdf, float3 aCameraHitpoint, SubPathState aCameraState)
+{
+    // Get the connection
+    float3 direction  = aLightVertex.mHitpoint - aCameraHitpoint;
+    const float dist2 = dot(direction, direction);
+    const float distance = sqrt(dist2);
+    direction /= distance;
+    // Evaluate BSDF at camera vertex
+    float cosCamera, cameraBsdfDirPdfW, cameraBsdfRevPdfW;
+    const float3 cameraBsdfFactor = aCameraBsdf.Evaluate(direction, cosCamera, cameraBsdfDirPdfW, cameraBsdfRevPdfW);
+    if(IsZero(cameraBsdfFactor))
+        return float3(0);
+    // Camera continuation probability (for Russian roulette)
+    const float cameraCont = aCameraBsdf.ContinuationProb();
+    cameraBsdfDirPdfW *= cameraCont;
+    cameraBsdfRevPdfW *= cameraCont;
+    // Evaluate BSDF at light vertex
+    float cosLight, lightBsdfDirPdfW, lightBsdfRevPdfW;
+    const float3 lightBsdfFactor = aLightVertex.mBsdf.Evaluate(-direction, cosLight, lightBsdfDirPdfW, lightBsdfRevPdfW);
+    if(IsZero(lightBsdfFactor))
+        return float3(0);
+    // Light continuation probability (for Russian roulette)
+    const float lightCont = aLightVertex.mBsdf.ContinuationProb();
+    lightBsdfDirPdfW *= lightCont;
+    lightBsdfRevPdfW *= lightCont;
+    // Compute geometry term
+    const float geometryTerm = cosLight * cosCamera / dist2;
+    if(geometryTerm < 0)
+        return float3(0);
+    // Convert pdfs to area pdf
+    const float cameraBsdfDirPdfA = PdfWtoA(cameraBsdfDirPdfW, distance, cosLight);
+    const float lightBsdfDirPdfA  = PdfWtoA(lightBsdfDirPdfW,  distance, cosCamera);
+    // Partial light sub-path MIS weight [tech. rep. (40)]
+    const float wLight = Mis(cameraBsdfDirPdfA) * (
+        pc.misVmWeightFactor + aLightVertex.dVCM + aLightVertex.dVC * Mis(lightBsdfRevPdfW));
+    // Partial eye sub-path MIS weight [tech. rep. (41)]
+    const float wCamera = Mis(lightBsdfDirPdfA) * (
+        pc.misVmWeightFactor + aCameraState.dVCM + aCameraState.dVC * Mis(cameraBsdfRevPdfW));
+    // Full path MIS weight [tech. rep. (37)]
+    const float misWeight = 1.f / (wLight + 1.f + wCamera);
+    const float3 contrib = (misWeight * geometryTerm) * cameraBsdfFactor * lightBsdfFactor;
+    if(IsZero(contrib) || Occluded(aCameraHitpoint, direction, distance))
+        return float3(0);
+    return contrib;
 }
 
 // Range query of the hash grid (HashGrid::Process)
@@ -168,6 +254,30 @@ void main(uint3 tid : SV_DispatchThreadID)
         // Terminate if eye sub-path is too long for connections or merging
         if(cameraState.mPathLength >= g.maxPathLength)
             break;
+
+        // Vertex connection: Connect to a light source
+        if(!bsdf.IsDelta() && UseVC())
+        {
+            if(cameraState.mPathLength + 1 >= g.minPathLength)
+                color += cameraState.mThroughput * DirectIllumination(cameraState, hitPoint, bsdf, rng);
+        }
+
+        // Vertex connection: Connect to light vertices. Each light sub-path is assigned to a particular eye sub-path
+        if(!bsdf.IsDelta() && UseVC())
+        {
+            const uint firstSlot = pathIdx * pc.maxLightVertices;
+            const uint lastSlot  = firstSlot + gPathEnds[pathIdx];
+            for(uint i = firstSlot; i < lastSlot; i++)
+            {
+                const LightVertex lightVertex = gLightVertices[i];
+                if(lightVertex.mPathLength + 1 + cameraState.mPathLength < g.minPathLength)
+                    continue;
+                // Light vertices are stored in increasing path length order; once we go above the max path length, we can skip the rest
+                if(lightVertex.mPathLength + 1 + cameraState.mPathLength > g.maxPathLength)
+                    break;
+                color += cameraState.mThroughput * lightVertex.mThroughput * ConnectVertices(lightVertex, bsdf, hitPoint, cameraState);
+            }
+        }
 
         // Vertex merging: Merge with light vertices
         if(!bsdf.IsDelta() && UseVM())
