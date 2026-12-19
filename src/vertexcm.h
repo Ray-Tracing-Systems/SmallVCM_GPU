@@ -652,6 +652,9 @@ protected:
         Rng          &rng,
         Vec3f        &color)
     {
+        if(cameraState.mPathLength == 1)
+            AddAovNormal(aPathIdx, ray.dir, isect.normal);
+
         const Vec3f hitPoint = ray.org + ray.dir * isect.dist;
         isect.dist += EPS_RAY;
 

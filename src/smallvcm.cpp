@@ -118,6 +118,8 @@ float render(
         *oUsedIterations = iter;
 
     renderer->GetFramebuffer(*aConfig.mFramebuffer);
+    if(aConfig.mAovNormal)
+        renderer->GetAovNormal(*aConfig.mAovNormal);
 
     renderer = nullptr;
     ReleaseGPU();
@@ -267,6 +269,8 @@ int main(int argc, const char *argv[])
     // Sets up framebuffer and number of threads
     Framebuffer fbuffer;
     config.mFramebuffer = &fbuffer;
+    Framebuffer aovNormal;
+    config.mAovNormal = config.mAovNormalName.empty() ? NULL : &aovNormal;
 
     // Prints what we are doing
     printf("Scene:   %s\n", config.mScene->mSceneName.c_str());
@@ -291,6 +295,8 @@ int main(int argc, const char *argv[])
         fbuffer.SaveHDR(config.mOutputName.c_str());
     else
         printf("Used unknown extension %s\n", extension.c_str());
+    if(config.mAovNormal)
+        aovNormal.SaveHDR(config.mAovNormalName.c_str());
 
     // Scene cleanup
     delete config.mScene;

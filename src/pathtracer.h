@@ -145,6 +145,9 @@ protected:
         Isect     isect = *aIsect;
         Rng       rng   = *aRng;
 
+        if(*aHit != 0 && state.pathLength == 1)
+            AddAovNormal(tid, ray.dir, isect.normal);
+
         const bool next = NextBounce(*aHit != 0, ray, isect, rng, state.pathWeight, state.color,
             state.pathLength, state.lastSpecular, state.lastPdfW);
 

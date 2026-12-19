@@ -53,6 +53,7 @@ public:
         mIterations = 0;
         mBaseSeed = uint(aSeed);
         mColor.resize(3 * int(aScene.mCamera.mResolution.x) * int(aScene.mCamera.mResolution.y), 0.f);
+        mAovNormal.resize(mColor.size(), 0.f);
 #ifndef KERNEL_SLICER
         m_pAccelStruct = std::shared_ptr<ISceneObject>(CreateSceneRT(mAccelImpl.c_str()), [](ISceneObject *p) { DeleteSceneRT(p); });
 #endif
@@ -88,12 +89,29 @@ public:
         if(mIterations > 0)
             oFramebuffer.Scale(1.f / mIterations);
     }
+
+    //! Normal at the first hit of camera paths averaged over iterations
+    void GetAovNormal(Framebuffer& oFramebuffer)
+    {
+        std::vector<float> normal(mAovNormal.size());
+        CopyAovNormal(normal.data(), uint(normal.size()));
+
+        const int resX = int(mCamera.mResolution.x);
+        const int resY = int(mCamera.mResolution.y);
+        oFramebuffer.Setup(mCamera.mResolution);
+        for(int i = 0; i < resX * resY; i++)
+            oFramebuffer.AddColor(Vec2f(float(i % resX), float(i / resX)), Vec3f(normal[3*i+0], normal[3*i+1], normal[3*i+2]));
+
+        if(mIterations > 0)
+            oFramebuffer.Scale(1.f / mIterations);
+    }
 #endif
 
     //! Whether this renderer was used at all
     bool WasUsed() const { return mIterations > 0; }
 
     virtual void CopyColor(float* a_out [[size("a_size")]], uint a_size) { kernel1D_CopyColor(a_out, a_size); }
+    virtual void CopyAovNormal(float* a_out [[size("a_size")]], uint a_size) { kernel1D_CopyAovNormal(a_out, a_size); }
 
 public:
 
@@ -129,6 +147,23 @@ protected:
             a_out[i] = mColor[i];
     }
 
+    void kernel1D_CopyAovNormal(float* a_out, uint a_size)
+    {
+        #pragma omp parallel for
+        for(uint i = 0; i < a_size; i++)
+            a_out[i] = mAovNormal[i];
+    }
+
+    // Adds the normal at the first hit of a camera path, turned to the camera (one camera path per pixel)
+    void AddAovNormal(uint aPixel, const Vec3f& aRayDir, Vec3f aNormal)
+    {
+        if(Dot(aNormal, aRayDir) > 0.f)
+            aNormal = -aNormal;
+        mAovNormal[3*aPixel+0] += aNormal.x;
+        mAovNormal[3*aPixel+1] += aNormal.y;
+        mAovNormal[3*aPixel+2] += aNormal.z;
+    }
+
     // Every path has its own random generator, which depends on the path, the iteration and the stream
     // (light and camera sub-paths of one index must be independent)
     Rng PathRng(uint aPathIdx, uint aIteration, uint aStream) const
@@ -141,6 +176,7 @@ protected:
     int                mIterations;
     uint               mBaseSeed;
     std::vector<float> mColor;      //!< Accumulated color, 3 floats per pixel
+    std::vector<float> mAovNormal;  //!< Accumulated normal at the first hit of camera paths, 3 floats per pixel
 };
 
 #endif //__RENDERER_H__
