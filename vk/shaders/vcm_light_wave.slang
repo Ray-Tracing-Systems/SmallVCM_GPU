@@ -23,7 +23,7 @@ void light_trace(uint3 tid : SV_DispatchThreadID)
 {
     if(tid.x >= pc.count || gLightDead[tid.x] != 0)
         return;
-    const Ray ray = LightRay(gLightPaths[tid.x].state);
+    const Ray ray = SubPathRay(gLightPaths[tid.x].state);
     Isect isect;
     isect.dist = INF_DIST;
     if(!Intersect(ray, isect))

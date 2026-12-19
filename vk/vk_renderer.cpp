@@ -429,7 +429,8 @@ private:
 
 static constexpr size_t LIGHT_VERTEX_SIZE = 31 * sizeof(float); // struct LightVertex of vertexcm.slang (BSDF has 21 words)
 static constexpr uint32_t SCAN_BLOCK      = 1024;               // elements per group of scan_blocks (hashgrid.slang)
-static constexpr size_t LIGHT_PATH_STATE_SIZE = 18 * sizeof(float); // struct LightPathState of vcm_light_common.slang
+static constexpr size_t LIGHT_PATH_STATE_SIZE  = 18 * sizeof(float); // struct LightPathState of vcm_light_common.slang
+static constexpr size_t CAMERA_PATH_STATE_SIZE = 20 * sizeof(float); // struct CameraPathState of vcm_camera_common.slang
 
 class VertexCMVK : public VkRenderer
 {
@@ -472,6 +473,10 @@ public:
       NewBuffer(m_pixelCount * RAY_SIZE, 16);
       NewBuffer(m_pixelCount * ISECT_SIZE, 17);
       NewBuffer(m_pixelCount * sizeof(uint32_t), 18);
+      NewBuffer(m_pixelCount * CAMERA_PATH_STATE_SIZE, 19); // state of camera paths
+      NewBuffer(m_pixelCount * RAY_SIZE, 20);
+      NewBuffer(m_pixelCount * ISECT_SIZE, 21);
+      NewBuffer(m_pixelCount * sizeof(uint32_t), 22);
     }
     Init();
     if(m_wave)
@@ -479,10 +484,16 @@ public:
       m_lightGenerate = Pipeline("light_generate");
       m_lightTrace    = Pipeline("light_trace");
       m_lightHit      = Pipeline("light_hit");
+      m_cameraGenerate = Pipeline("camera_generate");
+      m_cameraTrace    = Pipeline("camera_trace");
+      m_cameraHit      = Pipeline("camera_hit");
+      m_cameraAddColor = Pipeline("camera_add_color");
     }
     else
-      m_light = Pipeline("vcm_light");
-    m_camera     = Pipeline("vcm_camera");
+    {
+      m_light  = Pipeline("vcm_light");
+      m_camera = Pipeline("vcm_camera");
+    }
     m_gridClear  = Pipeline("grid_clear");
     m_gridBBox   = Pipeline("grid_bbox");
     m_gridCount  = Pipeline("grid_count");
@@ -550,7 +561,20 @@ public:
       Dispatch(cmd, m_gridFill, slots, pc);
       Barrier(cmd);
     }
-    if(m_algorithm != VertexCM::kLightTrace)
+    if(m_algorithm != VertexCM::kLightTrace && m_wave)
+    {
+      Dispatch(cmd, m_cameraGenerate, m_pixelCount, pc);
+      Barrier(cmd);
+      for(uint32_t depth = 0; depth < m_maxPathLength; depth++)
+      {
+        Dispatch(cmd, m_cameraTrace, m_pixelCount, pc);
+        Barrier(cmd);
+        Dispatch(cmd, m_cameraHit, m_pixelCount, pc);
+        Barrier(cmd);
+      }
+      Dispatch(cmd, m_cameraAddColor, m_pixelCount, pc);
+    }
+    else if(m_algorithm != VertexCM::kLightTrace)
       Dispatch(cmd, m_camera, m_pixelCount, pc);
     EndIteration(cmd);
   }
@@ -559,7 +583,7 @@ private:
   VertexCM::AlgorithmType m_algorithm;
   bool     m_wave;
   uint32_t m_maxPathLength;
-  VkPipeline m_lightGenerate, m_lightTrace, m_lightHit;
+  VkPipeline m_lightGenerate, m_lightTrace, m_lightHit, m_cameraGenerate, m_cameraTrace, m_cameraHit, m_cameraAddColor;
   float    m_baseRadius, m_radiusAlpha;
   uint32_t m_maxLightVertices, m_cellCount;
   VkPipeline m_light, m_camera, m_gridClear, m_gridBBox, m_gridCount, m_gridFill, m_scanBlocks, m_scanSums, m_scanAdd;

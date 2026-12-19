@@ -51,6 +51,16 @@ struct LightVertex
 
 float Mis(float aPdf) { return aPdf; } // balance heuristic
 
+// Offset ray origin instead of setting tmin due to numeric issues in ray-sphere intersection
+Ray SubPathRay(SubPathState aState)
+{
+    Ray ray;
+    ray.org  = aState.mOrigin + aState.mDirection * EPS_RAY;
+    ray.dir  = aState.mDirection;
+    ray.tmin = 0;
+    return ray;
+}
+
 // Samples a scattering direction of a camera or light sub-path, returns false for termination
 bool SampleScattering(BSDF aBsdf, float3 aHitPoint, inout SubPathState aoState, inout Rng aRng)
 {

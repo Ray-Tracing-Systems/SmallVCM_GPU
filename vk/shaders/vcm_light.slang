@@ -11,7 +11,7 @@ void main(uint3 tid : SV_DispatchThreadID)
     LightPathState p = StartLightPath(pathIdx);
     while(true)
     {
-        const Ray ray = LightRay(p.state);
+        const Ray ray = SubPathRay(p.state);
         Isect isect;
         isect.dist = INF_DIST;
         if(!Intersect(ray, isect) || !LightHit(pathIdx, ray, isect, p))

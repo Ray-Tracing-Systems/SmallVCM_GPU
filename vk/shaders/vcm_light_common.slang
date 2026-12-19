@@ -93,16 +93,6 @@ LightPathState StartLightPath(uint aPathIdx)
     return p;
 }
 
-// Offset ray origin instead of setting tmin due to numeric issues in ray-sphere intersection
-Ray LightRay(SubPathState aState)
-{
-    Ray ray;
-    ray.org  = aState.mOrigin + aState.mDirection * EPS_RAY;
-    ray.dir  = aState.mDirection;
-    ray.tmin = 0;
-    return ray;
-}
-
 // Processes a hit point of a light path (the body of the light path loop of the original code); returns false for termination
 bool LightHit(uint aPathIdx, Ray ray, Isect isect, inout LightPathState p)
 {
