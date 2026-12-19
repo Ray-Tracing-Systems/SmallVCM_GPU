@@ -21,7 +21,10 @@ STEPS = [("e63499e", "M1: infrastructure (device, buffers, BLAS/TLAS, descriptor
          ("b4cd0cf", "M5: BPM"),
          ("9a2c815", "M6: BPT (connections)"),
          ("ad70a86", "M7: LT + VCM"),
-         ("295db3c", "M8a: scenes with meshes (extension)")]
+         ("295db3c", "M8a: scenes with meshes (extension)"),
+         ("179bd48", "W1: PT wave (hw, sw)"),
+         ("daeb2c5", "W2: light paths wave (LT)"),
+         ("6118a21", "W3: camera paths wave (PPM, BPM, BPT, VCM)")]
 
 def cloc_code(cloc, paths, lang="C++"):
   paths = [p for p in paths if os.path.exists(p)]

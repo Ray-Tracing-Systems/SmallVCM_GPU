@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Time per iteration of the manual Vulkan port and of the kernel_slicer port (megakernels), median of several runs.
+"""Time per iteration of the 4 variants of the manual Vulkan port and of the kernel_slicer port, median of several runs.
 
 Usage: tools/perf_manual.py [--iters 16] [--runs 3] [--scenes 0,1,2,3,bunny,dragon,kitchen] [--algos pt,lt,...]
                             [--res 1024x1024] [--master ../SmallVCM_GPU] [--out perf_manual.csv]
-Manual port: build_vk/smallvcm_vk --gpu / --gpu-sw; kernel_slicer port: <master>/build_gpu/smallvcm_mega_hw|sw --gpu.
+Manual port: build_vk/smallvcm_vk --gpu / --gpu-sw [--wave]; kernel_slicer port: <master>/build_gpu/smallvcm_<variant> --gpu.
 Scenes and their settings are the same as in tools/perf.py of master (models in <master>/scenes).
 For stable results fix the clocks first: sudo <master>/tools/fix_clocks.sh
 """
@@ -36,10 +36,13 @@ def main():
   ap.add_argument("--master", default=os.path.join(os.path.dirname(ROOT), "SmallVCM_GPU"))
   ap.add_argument("--out",    default="perf_manual.csv")
   a = ap.parse_args()
-  cols = [("manual-hw",  [os.path.join(ROOT, "build_vk/smallvcm_vk"), "--gpu"],    ROOT),
-          ("manual-sw",  [os.path.join(ROOT, "build_vk/smallvcm_vk"), "--gpu-sw"], ROOT),
-          ("kslicer-hw", [os.path.join(a.master, "build_gpu/smallvcm_mega_hw"), "--gpu"], a.master),
-          ("kslicer-sw", [os.path.join(a.master, "build_gpu/smallvcm_mega_sw"), "--gpu"], a.master)]
+  vk = os.path.join(ROOT, "build_vk/smallvcm_vk")
+  cols = [("manual-mega-hw",  [vk, "--gpu"],              ROOT),
+          ("manual-mega-sw",  [vk, "--gpu-sw"],           ROOT),
+          ("manual-wave-hw",  [vk, "--gpu", "--wave"],    ROOT),
+          ("manual-wave-sw",  [vk, "--gpu-sw", "--wave"], ROOT)]
+  cols += [("kslicer-" + v.replace("_", "-"), [os.path.join(a.master, "build_gpu/smallvcm_" + v), "--gpu"], a.master)
+           for v in ("mega_hw", "mega_sw", "wave_hw", "wave_sw")]
   models = os.path.join(a.master, "scenes")
   img = os.path.join(tempfile.mkdtemp(), "perf.hdr")
   rows = []
