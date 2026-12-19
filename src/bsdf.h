@@ -284,7 +284,32 @@ private:
         oLocalDirGen = SampleCosHemisphereW(aRndTuple, &unweightedPdfW);
         oPdfW += unweightedPdfW * mProbabilities.diffProb;
 
+        if(aMaterial.mDiffuseRoughness > 0.f)
+            return aMaterial.mDiffuseReflectance * INV_PI_F * OrenNayar(aMaterial, oLocalDirGen);
         return aMaterial.mDiffuseReflectance * INV_PI_F;
+    }
+
+    // Oren-Nayar factor of the diffuse reflectance (qualitative model), both directions are above the surface
+    float OrenNayar(
+        const Material &aMaterial,
+        const Vec3f    &aLocalDirGen) const
+    {
+        const float sigma2 = aMaterial.mDiffuseRoughness * aMaterial.mDiffuseRoughness;
+        const float A      = 1.f - 0.5f * sigma2 / (sigma2 + 0.33f);
+        const float B      = 0.45f * sigma2 / (sigma2 + 0.09f);
+        const float cosFix = std::max(mLocalDirFix.z, EPS_COSINE);
+        const float cosGen = std::max(aLocalDirGen.z, EPS_COSINE);
+        const float sinFix = std::sqrt(std::max(0.f, 1.f - cosFix * cosFix));
+        const float sinGen = std::sqrt(std::max(0.f, 1.f - cosGen * cosGen));
+
+        float cosPhi = 0.f;
+        if(sinFix > 1e-4f && sinGen > 1e-4f)
+            cosPhi = std::max(0.f, (mLocalDirFix.x * aLocalDirGen.x + mLocalDirFix.y * aLocalDirGen.y) / (sinFix * sinGen));
+
+        // alpha = max(thetaFix, thetaGen), beta = min(thetaFix, thetaGen)
+        const float sinAlpha = (cosFix > cosGen) ? sinGen : sinFix;
+        const float tanBeta  = (cosFix > cosGen) ? sinFix / cosFix : sinGen / cosGen;
+        return A + B * cosPhi * sinAlpha * tanBeta;
     }
 
     Vec3f SamplePhong(
@@ -408,6 +433,8 @@ private:
         if(oReversePdfW)
             *oReversePdfW += mProbabilities.diffProb * std::max(0.f, mLocalDirFix.z * INV_PI_F);
 
+        if(aMaterial.mDiffuseRoughness > 0.f)
+            return aMaterial.mDiffuseReflectance * INV_PI_F * OrenNayar(aMaterial, aLocalDirGen);
         return aMaterial.mDiffuseReflectance * INV_PI_F;
     }
 

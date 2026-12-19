@@ -38,6 +38,7 @@ struct Material
     float3 mirror;
     float  ior;
     int    lightID;          // light of an emitting material or -1
+    float  diffuseRoughness; // Oren-Nayar roughness (sigma, radians), 0 ~ Lambert
 };
 
 static const int LIGHT_AREA        = 0;

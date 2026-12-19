@@ -103,7 +103,8 @@ void VkRenderer::ConvertScene(const Scene& aScene)
     const Material& mat = aScene.GetMaterial(i);
     auto it = aScene.mMaterial2Light.find(i);
     m_materials.push_back(gpu::Material{F3(mat.mDiffuseReflectance), F3(mat.mPhongReflectance), mat.mPhongExponent,
-                                        F3(mat.mMirrorReflectance), mat.mIOR, it == aScene.mMaterial2Light.end() ? -1 : it->second});
+                                        F3(mat.mMirrorReflectance), mat.mIOR, it == aScene.mMaterial2Light.end() ? -1 : it->second,
+                                        mat.mDiffuseRoughness});
   }
 
   m_globals.backgroundLight = -1;

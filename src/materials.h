@@ -48,6 +48,7 @@ public:
         mPhongExponent      = 1.f;
         mMirrorReflectance  = Vec3f(0);
         mIOR = -1.f;
+        mDiffuseRoughness = 0.f;
     }
 
     // diffuse is simply added to the others
@@ -63,6 +64,9 @@ public:
 
     // When mIOR >= 0, we also transmit (just clear glass)
     float mIOR;
+
+    // Oren-Nayar roughness (sigma, radians) of the diffuse component, 0 ~ Lambert
+    float mDiffuseRoughness;
 };
 
 #endif //__MATERIALS_H__

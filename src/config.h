@@ -112,6 +112,7 @@ struct Config
     bool        mGpu;           // render with the Vulkan port (vk/)
     bool        mGpuSoftwareRT; // software ray tracing on GPU (BVH traversal in shaders)
     bool        mGpuWave;       // wavefront variant on GPU (a kernel per step of paths) instead of megakernels
+    float       mOrenNayarSigma; // Oren-Nayar roughness of diffuse materials, degrees (0 ~ Lambert)
 #ifdef SMALLVCM_VK
     scene_loaders::Options mSceneOptions; // scenes with meshes (OBJ, Hydra XML), see scene_loaders.h
 #endif
@@ -222,6 +223,7 @@ void PrintHelp(const char *argv[])
     printf("    -r  Resolution WxH (default 512x512)\n");
     printf("    --gpu, --gpu-sw  Render on GPU with hardware / software ray tracing\n");
     printf("    --wave  Wavefront variant on GPU (a kernel per step of paths) instead of megakernels\n");
+    printf("    --oren-nayar <sigma>  Oren-Nayar diffuse reflectance with roughness sigma (degrees) for all diffuse materials\n");
 #ifdef SMALLVCM_VK
     scene_loaders::PrintHelp();
 #endif
@@ -253,6 +255,7 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
     oConfig.mGpu           = false;
     oConfig.mGpuSoftwareRT = false;
     oConfig.mGpuWave       = false;
+    oConfig.mOrenNayarSigma = 0.f;
     oConfig.mRadiusFactor  = 0.003f;
     oConfig.mRadiusAlpha   = 0.75f;
     //oConfig.mFramebuffer   = NULL; // this is never set by any parameter
@@ -283,6 +286,10 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         else if(arg == "--wave")
         {
             oConfig.mGpuWave = true;
+        }
+        else if(arg == "--oren-nayar" && i + 1 < argc)
+        {
+            oConfig.mOrenNayarSigma = float(atof(argv[++i]));
         }
 #ifdef SMALLVCM_VK
         else if(int r = oConfig.mSceneOptions.Parse(argc, argv, i)) // options of scenes with meshes
@@ -415,6 +422,11 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
     scene->LoadCornellBox(oConfig.mResolution, g_SceneConfigs[sceneID]);
 #endif
     scene->BuildSceneSphere();
+
+    if(oConfig.mOrenNayarSigma > 0.f)
+        for(Material& mat : scene->mMaterials)
+            if(mat.mDiffuseReflectance.Max() > 0.f)
+                mat.mDiffuseRoughness = oConfig.mOrenNayarSigma * PI_F / 180.f;
 
     oConfig.mScene = scene;
 
