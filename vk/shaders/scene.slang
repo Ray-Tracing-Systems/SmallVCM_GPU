@@ -218,7 +218,13 @@ bool Intersect(Ray aRay, inout Isect oResult)
     for(int i = 0; i < gGlobals[0].sphereCount; i++)
         hit = IntersectSphere(gSpheres[i], aRay, oResult) || hit;
     if(hit)
-        oResult.lightID = gMaterials[oResult.matID].lightID;
+    {
+        const Material mat = gMaterials[oResult.matID];
+        oResult.lightID = mat.lightID;
+        // opaque surfaces are two-sided (meshes of external scenes are not oriented); glass and lights are one-sided
+        if(oResult.lightID < 0 && mat.ior < 0.f && dot(oResult.normal, aRay.dir) > 0.f)
+            oResult.normal = -oResult.normal;
+    }
     return hit;
 }
 

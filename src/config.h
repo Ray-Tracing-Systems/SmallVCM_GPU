@@ -40,6 +40,9 @@
 #include "bsdf.h"
 #include "vertexcm.h"
 #include "html_writer.h"
+#ifdef SMALLVCM_VK
+#include "scene_loaders.h" // scenes with meshes, GPU only
+#endif
 
 #ifndef NO_OMP
 #include <omp.h>
@@ -108,6 +111,9 @@ struct Config
     bool        mFullReport; // ignore scene and algorithm and do html report instead
     bool        mGpu;           // render with the Vulkan port (vk/)
     bool        mGpuSoftwareRT; // software ray tracing on GPU (BVH traversal in shaders)
+#ifdef SMALLVCM_VK
+    scene_loaders::Options mSceneOptions; // scenes with meshes (OBJ, Hydra XML), see scene_loaders.h
+#endif
 };
 
 // Utility function, essentially a renderer factory
@@ -214,6 +220,9 @@ void PrintHelp(const char *argv[])
     printf("    -i  Number of iterations to run the algorithm (default 1)\n");
     printf("    -r  Resolution WxH (default 512x512)\n");
     printf("    --gpu, --gpu-sw  Render on GPU with hardware / software ray tracing\n");
+#ifdef SMALLVCM_VK
+    scene_loaders::PrintHelp();
+#endif
     printf("    -o  User specified output name, with extension .bmp or .hdr (default .bmp)\n");
     printf("    --report\n");
     printf("        Renders all scenes using all algorithms and generates an index.html file\n");
@@ -268,6 +277,13 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
             oConfig.mGpu           = true;
             oConfig.mGpuSoftwareRT = (arg == "--gpu-sw");
         }
+#ifdef SMALLVCM_VK
+        else if(int r = oConfig.mSceneOptions.Parse(argc, argv, i)) // options of scenes with meshes
+        {
+            if(r < 0)
+                return;
+        }
+#endif
         else if(arg == "-r" && i + 1 < argc) // resolution WxH
         {
             if(sscanf(argv[++i], "%dx%d", &oConfig.mResolution.x, &oConfig.mResolution.y) != 2)
@@ -382,7 +398,15 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
 
     // Load scene
     Scene *scene = new Scene;
+#ifdef SMALLVCM_VK
+    if(!oConfig.mSceneOptions.Load(*scene, oConfig.mResolution, g_SceneConfigs[sceneID]))
+    {
+        delete scene;
+        return;
+    }
+#else
     scene->LoadCornellBox(oConfig.mResolution, g_SceneConfigs[sceneID]);
+#endif
     scene->BuildSceneSphere();
 
     oConfig.mScene = scene;

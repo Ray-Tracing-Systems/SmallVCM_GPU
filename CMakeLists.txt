@@ -83,9 +83,16 @@ if(SMALLVCM_VK)
   endforeach()
   add_custom_target(smallvcm_shaders ALL DEPENDS ${SPV_FILES})
 
+  # LiteScene: loading of scenes with meshes (OBJ, Hydra XML), host code only
+  set(LITESCENE "${KSLICER_DIR}/apps/LiteScene")
+  add_library(smallvcm_litescene STATIC
+    ${LITESCENE}/hydraxml.cpp ${LITESCENE}/cmesh4.cpp ${LITESCENE}/mesh_load_obj.cpp
+    ${LITESCENE}/3rd_party/pugixml.cpp ${LITESCENE}/3rd_party/tinyexr/miniz.c)
+  target_include_directories(smallvcm_litescene PUBLIC ${LITESCENE} "${KSLICER_DIR}/apps/LiteMath" "${KSLICER_DIR}/apps")
+
   add_executable(smallvcm_vk src/smallvcm.cpp)
   target_compile_definitions(smallvcm_vk PRIVATE SMALLVCM_VK SMALLVCM_SHADER_DIR="${SHADER_DIR}")
-  target_link_libraries(smallvcm_vk PRIVATE smallvcm_vkutils CrossRT)
+  target_link_libraries(smallvcm_vk PRIVATE smallvcm_vkutils CrossRT smallvcm_litescene)
   add_dependencies(smallvcm_vk smallvcm_shaders)
   if(USE_OPENMP)
     target_link_libraries(smallvcm_vk PRIVATE OpenMP::OpenMP_CXX)
