@@ -80,7 +80,7 @@ def manual(commit):
   sizes = re.findall(r"constexpr size_t (\w+_SIZE)\s*=", cpp)
   hostBindings = sorted(set(int(x) for x in re.findall(r"NewBuffer\([^;]*,\s*(\d+)\)", cpp)))
   shaderBindings = sorted(set(int(x) for x in re.findall(r"vk::binding\((\d+)", allSlang)))
-  kernels = sorted(set(re.findall(r'Pipeline\("(\w+)"\)', cpp)))
+  kernels = sorted(set(k for args in re.findall(r'Pipeline\(([^;]*?)\);', cpp) for k in re.findall(r'"(\w+)"', args)))
   cmakeKernels = re.search(r"set\(SHADER_KERNELS(.*?)\)", cmake, re.S)
   dispatches = len(re.findall(r"\bDispatch\(\w+,", cpp))
   barriers = len(re.findall(r"\bBarrier\(\w+\)", cpp))
