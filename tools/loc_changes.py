@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Changed lines (cloc --diff: modified + added + removed) of the changes of the effort experiment (EFFORT_EXPERIMENT.md)
+in both ports, by parts of the code.
+
+Usage: tools/loc_changes.py [--json out.json]
+The commits are in this repository: branch exp_kslicer (port with kernel_slicer) and branch exp_manual (manual port).
+Parts:
+  kernel_slicer port: input code translated to shaders (src/*.h except host-only), host-only code (config.h, smallvcm.cpp)
+  manual port: original CPU code of the algorithms (src/*.h except host-only), host-only code (config.h, smallvcm.cpp),
+               Slang shaders (vk/shaders), host C++ with Vulkan (vk/*.cpp, vk/*.h)
+"""
+import argparse, json, os, subprocess, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CHANGES = [("A1", "Oren-Nayar diffuse reflectance", "f8749cb", "6fe27ec"),
+           ("A2", "spot light",                     "6493a95", "038c829"),
+           ("A3", "normal of the first hit (AOV)",  "a2dcf3e", "d0f78f7")]
+HOST_ONLY = ["config.h", "smallvcm.cpp"]
+
+def files_of(commit, prefix):
+  out = subprocess.run(["git", "-C", ROOT, "diff", "--name-only", commit + "^", commit, "--", prefix], capture_output=True, text=True, check=True).stdout
+  return [f for f in out.split() if f]
+
+def extract(commit, paths, dst):
+  os.makedirs(dst, exist_ok=True)
+  for p in paths:
+    r = subprocess.run(["git", "-C", ROOT, "show", "%s:%s" % (commit, p)], capture_output=True)
+    if r.returncode == 0:
+      fn = os.path.join(dst, p.replace("/", "__"))
+      open(fn, "wb").write(r.stdout)
+
+def cloc_diff(a, b):
+  out = subprocess.run(["cloc", "--diff", "--json", "--quiet", "--force-lang=C++,slang", "--force-lang=C++,h", a, b],
+                       capture_output=True, text=True, check=True).stdout
+  s = json.loads(out)
+  return sum(s[k]["SUM"]["code"] if "SUM" in s[k] else sum(v["code"] for v in s[k].values()) for k in ("modified", "added", "removed"))
+
+def changed(commit, paths):
+  if not paths:
+    return 0
+  with tempfile.TemporaryDirectory() as d:
+    extract(commit + "^", paths, os.path.join(d, "a"))
+    extract(commit, paths, os.path.join(d, "b"))
+    return cloc_diff(os.path.join(d, "a"), os.path.join(d, "b"))
+
+def parts_kslicer(commit):
+  fs = files_of(commit, "src")
+  host = [f for f in fs if os.path.basename(f) in HOST_ONLY]
+  return {"input (translated)": changed(commit, [f for f in fs if f not in host]), "input (host-only)": changed(commit, host),
+          "files": len(fs)}
+
+def parts_manual(commit):
+  src = files_of(commit, "src")
+  host = [f for f in src if os.path.basename(f) in HOST_ONLY]
+  sh = files_of(commit, "vk/shaders")
+  vk = [f for f in files_of(commit, "vk") if f not in sh]
+  return {"CPU code (algorithms)": changed(commit, [f for f in src if f not in host]), "CPU code (host-only)": changed(commit, host),
+          "Slang": changed(commit, sh), "host C++ (Vulkan)": changed(commit, vk), "files": len(src) + len(sh) + len(vk)}
+
+def main():
+  ap = argparse.ArgumentParser()
+  ap.add_argument("--json")
+  a = ap.parse_args()
+  res = []
+  for key, name, kc, mc in CHANGES:
+    k, m = parts_kslicer(kc), parts_manual(mc)
+    res.append({"key": key, "name": name, "kslicer": k, "manual": m})
+    ktot = sum(v for p, v in k.items() if p != "files")
+    mtot = sum(v for p, v in m.items() if p != "files")
+    print("%s %s\n  kernel_slicer: %s -> %d lines\n  manual:        %s -> %d lines" % (key, name, k, ktot, m, mtot))
+  if a.json:
+    json.dump(res, open(a.json, "w"), indent=1)
+
+if __name__ == "__main__":
+  main()
