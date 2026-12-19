@@ -55,9 +55,18 @@ if(SMALLVCM_VK)
   # shaders: <kernel>_hw.spv (ray queries) and <kernel>_sw.spv (USE_SW_RT)
   set(SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
   file(GLOB SHADER_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/vk/shaders/*.slang")
-  set(SHADER_KERNELS pathtracer)
+  # <file>:<entry point>; the kernel is named after the file for 'main' and after the entry point otherwise
+  set(SHADER_KERNELS pathtracer:main vcm_light:main vcm_camera:main hashgrid:grid_clear hashgrid:grid_bbox
+      hashgrid:grid_count hashgrid:grid_fill hashgrid:scan_blocks hashgrid:scan_sums hashgrid:scan_add)
   set(SPV_FILES "")
-  foreach(kernel ${SHADER_KERNELS})
+  foreach(item ${SHADER_KERNELS})
+    string(REPLACE ":" ";" pair ${item})
+    list(GET pair 0 file)
+    list(GET pair 1 entry)
+    set(kernel ${entry})
+    if(entry STREQUAL "main")
+      set(kernel ${file})
+    endif()
     foreach(variant hw sw)
       set(defs "")
       if(variant STREQUAL "sw")
@@ -66,8 +75,8 @@ if(SMALLVCM_VK)
       set(spv "${SHADER_DIR}/${kernel}_${variant}.spv")
       add_custom_command(OUTPUT ${spv}
         COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_DIR}
-        COMMAND ${SLANGC} "${CMAKE_CURRENT_SOURCE_DIR}/vk/shaders/${kernel}.slang" -target spirv -profile spirv_1_5
-                -capability spvRayQueryKHR -fvk-use-scalar-layout -O3 ${defs} -o ${spv}
+        COMMAND ${SLANGC} "${CMAKE_CURRENT_SOURCE_DIR}/vk/shaders/${file}.slang" -entry ${entry} -stage compute -target spirv
+                -profile spirv_1_5 -capability spvRayQueryKHR -fvk-use-scalar-layout -O3 ${defs} -o ${spv}
         DEPENDS ${SHADER_INCLUDES} VERBATIM)
       list(APPEND SPV_FILES ${spv})
     endforeach()

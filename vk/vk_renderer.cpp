@@ -390,12 +390,124 @@ private:
   VkPipeline m_kernel;
 };
 
+//////////////////////////////////////////////////////////////////////////
+// VertexCM: light paths, hash grid, camera paths (several kernels per iteration)
+
+static constexpr size_t LIGHT_VERTEX_SIZE = 31 * sizeof(float); // struct LightVertex of vertexcm.slang (BSDF has 21 words)
+static constexpr uint32_t SCAN_BLOCK      = 1024;               // elements per group of scan_blocks (hashgrid.slang)
+
+class VertexCMVK : public VkRenderer
+{
+public:
+  VertexCMVK(const Scene& aScene, VertexCM::AlgorithmType aAlgorithm, float aRadiusFactor, float aRadiusAlpha, int aSeed,
+             bool aSoftwareRT, uint32_t aMaxPathLength) : VkRenderer(aScene, aSeed, aSoftwareRT), m_algorithm(aAlgorithm)
+  {
+    // the same check of materials as in VertexCM: PPM cannot handle materials mixing specular and non-specular BSDFs
+    if(m_algorithm == VertexCM::kPpm)
+      for(int i = 0; i < aScene.GetMaterialCount(); ++i)
+      {
+        const Material &mat = aScene.GetMaterial(i);
+        const bool hasNonSpecular = (mat.mDiffuseReflectance.Max() > 0) || (mat.mPhongReflectance.Max() > 0);
+        const bool hasSpecular    = (mat.mMirrorReflectance.Max() > 0) || (mat.mIOR > 0);
+        if(hasNonSpecular && hasSpecular)
+        {
+          printf("*WARNING* PPM cannot handle materials mixing specular and non-specular BSDFs, switching to BPM\n");
+          m_algorithm = VertexCM::kBpm;
+          break;
+        }
+      }
+    m_baseRadius  = aRadiusFactor * aScene.mSceneSphere.mSceneRadius;
+    m_radiusAlpha = aRadiusAlpha;
+
+    // light vertices are stored at all but the last vertex of a light path
+    m_maxLightVertices = std::max(aMaxPathLength, 2u) - 1;
+    m_cellCount        = m_pixelCount; // the number of cells is somewhat arbitrary, but seems to work ok
+    const size_t slots = size_t(m_pixelCount) * m_maxLightVertices;
+    NewBuffer(slots * LIGHT_VERTEX_SIZE,   8);
+    NewBuffer(slots * sizeof(float) * 4, 9);
+    NewBuffer(m_pixelCount * sizeof(uint32_t), 10);
+    NewBuffer(m_cellCount  * sizeof(int),  11);
+    NewBuffer(slots * sizeof(uint32_t),    12);
+    NewBuffer(6 * sizeof(uint32_t),        13);
+    NewBuffer(((m_cellCount + SCAN_BLOCK - 1) / SCAN_BLOCK) * sizeof(int), 14);
+    Init();
+    m_light      = Pipeline("vcm_light");
+    m_camera     = Pipeline("vcm_camera");
+    m_gridClear  = Pipeline("grid_clear");
+    m_gridBBox   = Pipeline("grid_bbox");
+    m_gridCount  = Pipeline("grid_count");
+    m_gridFill   = Pipeline("grid_fill");
+    m_scanBlocks = Pipeline("scan_blocks");
+    m_scanSums   = Pipeline("scan_sums");
+    m_scanAdd    = Pipeline("scan_add");
+  }
+
+  void RunIteration(int aIteration) override
+  {
+    const bool useVM = m_algorithm == VertexCM::kPpm || m_algorithm == VertexCM::kBpm || m_algorithm == VertexCM::kVcm;
+    const bool useVC = m_algorithm == VertexCM::kBpt || m_algorithm == VertexCM::kVcm;
+    const float lightSubPathCount = float(m_pixelCount);
+
+    // Setup our radius, 1st iteration has aIteration == 0, thus offset
+    float radius = m_baseRadius / std::pow(float(aIteration + 1), 0.5f * (1 - m_radiusAlpha));
+    radius = std::max(radius, 1e-7f);
+    const float radiusSqr = radius * radius;
+    const float etaVCM    = (PI_F * radiusSqr) * lightSubPathCount;
+
+    gpu::PushConst pc {};
+    pc.iteration         = uint32_t(aIteration);
+    pc.seed              = uint32_t(m_seed);
+    pc.algorithm         = uint32_t(m_algorithm);
+    pc.radiusSqr         = radiusSqr;
+    pc.vmNormalization   = 1.f / (radiusSqr * PI_F * lightSubPathCount);
+    pc.misVmWeightFactor = useVM ? etaVCM : 0.f;
+    pc.misVcWeightFactor = useVC ? 1.f / etaVCM : 0.f;
+    pc.lightSubPathCount = lightSubPathCount;
+    pc.maxLightVertices  = m_maxLightVertices;
+    pc.cellCount         = m_cellCount;
+
+    const uint32_t slots = m_pixelCount * m_maxLightVertices;
+    VkCommandBuffer cmd = BeginIteration();
+    Dispatch(cmd, m_light, m_pixelCount, pc);
+    Barrier(cmd);
+    if(useVM)
+    {
+      Dispatch(cmd, m_gridClear, m_cellCount, pc);
+      Barrier(cmd);
+      Dispatch(cmd, m_gridBBox, slots, pc);
+      Barrier(cmd);
+      Dispatch(cmd, m_gridCount, slots, pc);
+      Barrier(cmd);
+      Dispatch(cmd, m_scanBlocks, ((m_cellCount + SCAN_BLOCK - 1) / SCAN_BLOCK) * 256, pc);
+      Barrier(cmd);
+      Dispatch(cmd, m_scanSums, 256, pc);
+      Barrier(cmd);
+      Dispatch(cmd, m_scanAdd, m_cellCount, pc);
+      Barrier(cmd);
+      Dispatch(cmd, m_gridFill, slots, pc);
+      Barrier(cmd);
+    }
+    if(m_algorithm != VertexCM::kLightTrace)
+      Dispatch(cmd, m_camera, m_pixelCount, pc);
+    EndIteration(cmd);
+  }
+
+private:
+  VertexCM::AlgorithmType m_algorithm;
+  float    m_baseRadius, m_radiusAlpha;
+  uint32_t m_maxLightVertices, m_cellCount;
+  VkPipeline m_light, m_camera, m_gridClear, m_gridBBox, m_gridCount, m_gridFill, m_scanBlocks, m_scanSums, m_scanAdd;
+};
+
 AbstractRenderer* CreateRendererVK(const Config& aConfig, int aSeed)
 {
+  const Scene& scene = *aConfig.mScene;
   switch(aConfig.mAlgorithm)
   {
   case Config::kPathTracing:
-    return new PathTracerVK(*aConfig.mScene, aSeed, aConfig.mGpuSoftwareRT);
+    return new PathTracerVK(scene, aSeed, aConfig.mGpuSoftwareRT);
+  case Config::kProgressivePhotonMapping:
+    return new VertexCMVK(scene, VertexCM::kPpm, aConfig.mRadiusFactor, aConfig.mRadiusAlpha, aSeed, aConfig.mGpuSoftwareRT, aConfig.mMaxPathLength);
   default:
     printf("\nThe algorithm is not ported to GPU\n");
     exit(2);
