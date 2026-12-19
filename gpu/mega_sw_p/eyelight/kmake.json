@@ -1,0 +1,38 @@
+{
+    "mainClass": "EyeLight",
+    "baseClasses": [
+        "AbstractRenderer",
+        "Scene"
+    ],
+    "composClasses": [
+        {
+            "interface": "ISceneObject",
+            "implementation": "BVH2CommonRT"
+        }
+    ],
+    "options": {
+        "-shaderCC": "slang",
+        "-megakernel": 1,
+        "-persistent": 1,
+        "-shaderFolderPrefix": "gpu/mega_sw_p/eyelight/",
+        "end": ""
+    },
+    "source": [
+        "eyelight.cpp",
+        "../../../../kernel_slicer/apps/RayTracing/BVH2CommonRT.cpp"
+    ],
+    "includeProcess": [
+        "../../../src",
+        "../../../../kernel_slicer/apps/RayTracing"
+    ],
+    "includeIgnore": [
+        "../../../../kernel_slicer/apps/LiteMath"
+    ],
+    "additionaIncludes": [
+        "BVH2CommonRT.h"
+    ],
+    "defines": {
+        "KERNEL_SLICER": ""
+    },
+    "end": ""
+}

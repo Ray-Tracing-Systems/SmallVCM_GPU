@@ -159,10 +159,18 @@ protected:
     {
         if(Dot(aNormal, aRayDir) > 0.f)
             aNormal = -aNormal;
-        mAovNormal[3*aPixel+0] += aNormal.x;
-        mAovNormal[3*aPixel+1] += aNormal.y;
-        mAovNormal[3*aPixel+2] += aNormal.z;
+        InterlockedAdd(mAovNormal[3*aPixel+0], aNormal.x); // atomic: on GPU threads of a subgroup may share a pixel
+        InterlockedAdd(mAovNormal[3*aPixel+1], aNormal.y);
+        InterlockedAdd(mAovNormal[3*aPixel+2], aNormal.z);
     }
+
+    // Persistent threads of the GPU megakernel (kernel_slicer '-persistent 1'): there the threads of a subgroup compute
+    // samples of one pixel and loop over RTVPersistent_Iters() pixels; on CPU a thread computes one sample of one pixel
+    uint  RTVPersistent_ThreadId(uint a_tid) const { return a_tid; }
+    uint  RTVPersistent_Iters() const { return 1; }
+    void  RTVPersistent_SetIter(uint a_iter) {}
+    bool  RTVPersistent_IsFirst() const { return true; }
+    float RTVPersistent_ReduceAdd1f(float a_val) const { return a_val; }
 
     // Every path has its own random generator, which depends on the path, the iteration and the stream
     // (light and camera sub-paths of one index must be independent)

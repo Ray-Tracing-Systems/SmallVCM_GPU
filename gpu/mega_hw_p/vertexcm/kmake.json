@@ -1,0 +1,30 @@
+{
+    "mainClass": "VertexCM",
+    "baseClasses": [
+        "AbstractRenderer",
+        "Scene"
+    ],
+    "composClasses": {},
+    "options": {
+        "-shaderCC": "slang",
+        "-megakernel": 1,
+        "-persistent": 1,
+        "-shaderFolderPrefix": "gpu/mega_hw_p/vertexcm/",
+        "-bothrt": 1,
+        "end": ""
+    },
+    "source": [
+        "vertexcm.cpp"
+    ],
+    "includeProcess": [
+        "../../../src",
+        "../../../../kernel_slicer/apps/RayTracing"
+    ],
+    "includeIgnore": [
+        "../../../../kernel_slicer/apps/LiteMath"
+    ],
+    "defines": {
+        "KERNEL_SLICER": ""
+    },
+    "end": ""
+}

@@ -47,10 +47,13 @@ public:
         const int resX = int(mCamera.mResolution.x);
         const int resY = int(mCamera.mResolution.y);
 
-        TracePathBlock(uint(resX * resY), uint(aIteration), mMaxPathLength, 1);
+        if(aIteration % int(mSamplesPerPass) == 0) // a pass gives mSamplesPerPass samples of every pixel
+            TracePathBlock(uint(resX * resY), uint(aIteration), mMaxPathLength, 1);
 
         mIterations++;
     }
+
+    uint mSamplesPerPass = 1; // subgroup size in the GPU variant with persistent threads
 
     // All pixels; is executed on GPU in the generated class
     virtual void TracePathBlock(uint tid, uint aIteration, uint aMaxDepth, uint a_passNum)
@@ -63,24 +66,29 @@ public:
     // Path of one pixel. On GPU the kernels are separate shaders (wavefront) or parts of one shader (megakernel)
     void TracePath(uint tid, uint aIteration, uint aMaxDepth)
     {
-        PathState state;
-        Ray       ray;
-        Isect     isect;
-        Rng       rng;
-        uint      hit;
-        uint      rayFlags;
-
-        kernel_GeneratePath(tid, aIteration, &state, &ray, &rng, &rayFlags);
-
-        for(uint depth = 0; depth < aMaxDepth; depth++)
+        for(uint iter = 0; iter < RTVPersistent_Iters(); iter++) // pixels of a thread with persistent threads (1 on CPU)
         {
-            kernel_RayTrace(tid, &ray, &isect, &hit, &rayFlags);
-            kernel_NextBounce(tid, &hit, &isect, &state, &ray, &rng, &rayFlags);
-            if(IsDeadRay(rayFlags))
-                break;
-        }
+            RTVPersistent_SetIter(iter);
 
-        kernel_AddColor(tid, &state);
+            PathState state;
+            Ray       ray;
+            Isect     isect;
+            Rng       rng;
+            uint      hit;
+            uint      rayFlags;
+
+            kernel_GeneratePath(tid, aIteration, iter, &state, &ray, &rng, &rayFlags);
+
+            for(uint depth = 0; depth < aMaxDepth; depth++)
+            {
+                kernel_RayTrace(tid, &ray, &isect, &hit, &rayFlags);
+                kernel_NextBounce(tid, &hit, &isect, &state, &ray, &rng, &rayFlags);
+                if(IsDeadRay(rayFlags))
+                    break;
+            }
+
+            kernel_AddColor(tid, &state);
+        }
     }
 
 public: // nested types are used by the generated class (kernel_slicer)
@@ -97,12 +105,12 @@ public: // nested types are used by the generated class (kernel_slicer)
 
 protected:
 
-    void kernel_GeneratePath(uint tid, uint aIteration, PathState* aState, Ray* aRay, Rng* aRng, uint* aFlags)
+    void kernel_GeneratePath(uint tid, uint aIteration, uint aIter, PathState* aState, Ray* aRay, Rng* aRng, uint* aFlags)
     {
         *aFlags = 0;
         const int resX = int(mCamera.mResolution.x);
-        const int pixID = int(tid);
-        Rng rng = PathRng(tid, aIteration, 0);
+        const int pixID = int(RTVPersistent_ThreadId(tid));
+        Rng rng = PathRng(tid, aIteration + aIter, 0);
 
         const int x = pixID % resX;
         const int y = pixID / resX;
@@ -146,7 +154,7 @@ protected:
         Rng       rng   = *aRng;
 
         if(*aHit != 0 && state.pathLength == 1)
-            AddAovNormal(tid, ray.dir, isect.normal);
+            AddAovNormal(RTVPersistent_ThreadId(tid), ray.dir, isect.normal);
 
         const bool next = NextBounce(*aHit != 0, ray, isect, rng, state.pathWeight, state.color,
             state.pathLength, state.lastSpecular, state.lastPdfW);
@@ -160,7 +168,10 @@ protected:
 
     void kernel_AddColor(uint tid, const PathState* aState)
     {
-        AddColor(aState->sample, aState->color);
+        const Vec3f color = Vec3f(RTVPersistent_ReduceAdd1f(aState->color.x), RTVPersistent_ReduceAdd1f(aState->color.y),
+                                  RTVPersistent_ReduceAdd1f(aState->color.z)); // sum over the threads of the pixel
+        if(RTVPersistent_IsFirst())
+            AddColor(aState->sample, color);
     }
 
     // One step of the path (the body of the path loop of the original code); returns false for termination

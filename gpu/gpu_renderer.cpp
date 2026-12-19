@@ -33,7 +33,14 @@ std::shared_ptr<AbstractRenderer> CreatePathTracerGPU(const Scene& aScene, int a
 {
   auto features = PathTracer_Generated_ListRequiredDeviceFeatures();
   auto ctx      = vk_utils::globalContextInit(features, Validation(), aGpuId);
-  return CreatePathTracer_Generated(aScene, aSeed, ctx, PixelCount(aScene));
+  auto pImpl    = CreatePathTracer_Generated(aScene, aSeed, ctx, PixelCount(aScene));
+#ifdef SMALLVCM_PERSISTENT // a pass of the megakernel gives a sample of every pixel in each thread of a subgroup
+  VkPhysicalDeviceSubgroupProperties subgroup {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES};
+  VkPhysicalDeviceProperties2 props {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &subgroup};
+  vkGetPhysicalDeviceProperties2(ctx.physicalDevice, &props);
+  pImpl->mSamplesPerPass = subgroup.subgroupSize;
+#endif
+  return pImpl;
 }
 
 // the largest kernel of VertexCM is executed for all slots of light vertices: pixels * (max path length - 1);
